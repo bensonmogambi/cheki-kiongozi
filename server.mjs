@@ -17,6 +17,12 @@ import { ensureDirectoryState, runSync, proposalsFromRows, reportProblem, applyP
 import { findCounty as dirCounty, findConstituency as dirConstituency, findWard as dirWard } from './directory/areas.mjs';
 import { normaliseYear, summariseYear, trend as budgetTrend, demoNationalBudget, SPLIT as BUDGET_SPLIT, PROMISE_STATUS } from './national-budget.mjs';
 import * as Works from './works.mjs';
+import * as Checks from './checks.mjs';
+import * as Problems from './problems.mjs';
+import * as Requests from './requests.mjs';
+import * as Datasets from './datasets.mjs';
+import { seedReal } from './real-data.mjs';
+import { loadAreas } from './directory/areas.mjs';
 import { summarise as summariseBudget, detail as budgetDetail, demoBudgets } from './budgets.mjs';
 
 const scrypt = promisify(scryptCb);
@@ -390,6 +396,12 @@ async function readBody(req) {
   try { return raw ? JSON.parse(raw) : {}; }
   catch { throw new Error('Please send valid form data.'); }
 }
+async function readLargeBody(req, max) {
+  const chunks = []; let size = 0;
+  for await (const chunk of req) { size += chunk.length; if (size > max) throw new Error('That photo is too large. Try a smaller one.'); chunks.push(chunk); }
+  try { return size ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; }
+  catch { throw new Error('Please send valid form data.'); }
+}
 function validEmail(v) { return typeof v === 'string' && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
 function clean(v, max = 180) { return typeof v === 'string' ? v.trim().replace(/[<>\u0000-\u001f]/g, '').slice(0, max) : ''; }
 async function makeUser(email, password, role, extra = {}) {
@@ -458,6 +470,96 @@ if (process.env.MVP_DEMO_MODE === 'true' && !state.leaderDirectory.some(d => d.d
     state.leaderDirectory.push({ id: randomBytes(8).toString('hex'), office, name, county, area, source: src, demo: true });
   saveState();
 }
+// Residents verify projects: state, a secret for reporter hashes, and demo checks.
+state.projectChecks ??= [];
+state.checksSecret ??= randomBytes(32).toString('hex');
+const checkPhotoDir = path.join(storeDir, 'project-photos');
+if (process.env.MVP_DEMO_MODE === 'true' && !state.projectChecks.some(c => c.demo) && await Checks.checkPhotosSupported()) {
+  const demo = [
+    ['demo-budget-nakuru-county', 'nk-ecde', 'in_use', 'Classrooms open; children were in class on a weekday morning.', 200, 'r1'],
+    ['demo-budget-nakuru-county', 'nk-mkt', 'stalled', 'Foundations and some columns. No workers on site; grass growing through.', 30, 'r2'],
+    ['demo-budget-nakuru-county', 'nk-mkt', 'stalled', 'Same as before: no work going on.', 30, 'r3'],
+    ['demo-budget-njoro-ngcdf', 'nj-sport', 'not_found', 'Walked the area named in the budget; only an open field.', 90, 'r4'],
+    ['demo-nat-dams', 'project', 'stalled', 'Machinery parked; site fenced off with no activity.', 20, 'r5']
+  ];
+  let day = 0;
+  for (const [budgetId, itemId, observation, note, hue, who] of demo) {
+    const t = Checks.findTarget(state, budgetId, itemId); if (!t) continue;
+    const img = await Checks.demoPhoto(t.title.replace(/^DEMO — /, ''), hue); if (!img) continue;
+    const photo = Checks.storePending(checkPhotoDir, img); Checks.publishPhoto(checkPhotoDir, photo);
+    const at = new Date(Date.now() - (++day) * 6 * 864e5).toISOString();
+    state.projectChecks.push({ id: randomBytes(12).toString('hex'), demo: true, budgetId, itemId, observation, note, takenAt: at, location: null, photo, reporter: Checks.reporterKey(state.checksSecret, 'demo-' + who), verifiedResident: true, review: 'published', facesChecked: true, createdAt: at, publishedAt: at });
+  }
+  saveState();
+}
+// Report a problem: offices, reports, outbox.
+state.offices ??= []; state.problems ??= []; state.outbox ??= []; state.problemDigest ??= { lastDate: '' };
+const problemPhotoDir = path.join(storeDir, 'problem-photos');
+const AREAS = loadAreas();
+if (process.env.MVP_DEMO_MODE === 'true' && !state.offices.some(o => o.demo)) {
+  const d = Problems.demoPilot();
+  state.offices.push(...d.offices); state.problems.push(...d.problems); saveState();
+}
+// Information requests.
+state.requests ??= [];
+// Real, sourced Nakuru records (added once; admins can edit them like any other record).
+if (seedReal(state, { newToken: Problems.newToken })) saveState();
+// Sample (demo) records can be hidden from the public site; real records always show.
+state.settings.showSamples ??= true;
+const vis = x => state.settings.showSamples !== false || !(x && (x.demo || x.demoFixture));
+function problemBaseUrl() { const cfg = Problems.mailConfig(); return cfg.sending ? cfg.base.replace(/\/$/, '') : (process.env.PUBLIC_BASE_URL || `http://127.0.0.1:${Number(process.env.PORT || 4173)}`).replace(/\/$/, ''); }
+function routeUnrouted() {
+  let n = 0;
+  for (const p of state.problems) {
+    if (p.officeId || !['open', 'acknowledged', 'in_progress'].includes(p.status)) continue;
+    const o = Problems.routeProblem(state.offices.filter(x => x.id !== p.previousOfficeId), p);
+    if (o) { p.officeId = o.id; p.events.push(Problems.event('routed', 'system', { message: `Sent to ${o.name}.`, officeId: o.id })); n++; }
+  }
+  return n;
+}
+function afterDelivery(item) {
+  if (item.kind === 'request') { const r = state.requests.find(x => x.id === item.requestId); if (r) Requests.markSent(r, item); }
+  else Problems.markNotified(state, item);
+}
+async function deliver(item) {
+  const cfg = Problems.mailConfig();
+  if (!cfg.sending) { item.status = 'preview'; item.reason = cfg.reason; return; }
+  if (item.kind === 'request' && !Requests.requesterName()) { item.status = 'preview'; item.reason = 'Set REQUESTS_REQUESTER_NAME to the Kenyan citizen the requests are made by (the Act gives the right to citizens, s.4).'; return; }
+  try { await Problems.sendMail(cfg, item); item.status = 'sent'; item.sentAt = new Date().toISOString(); item.error = ''; afterDelivery(item); }
+  catch (err) { item.status = 'failed'; item.error = err.message; }
+}
+async function queueRequestEmail(r) {
+  const office = state.offices.find(o => o.id === r.officeId); if (!office) return null;
+  const item = { id: randomBytes(12).toString('hex'), ...Requests.buildRequestEmail(r, office, { baseUrl: problemBaseUrl(), requester: Requests.requesterName() || '[requester name not set]' }), status: 'new' };
+  await deliver(item); state.outbox.push(item); return item;
+}
+async function runDigest(actor) {
+  Problems.settleUnchallenged(state.problems);
+  routeUnrouted();
+  const mails = Problems.buildDigests(state, problemBaseUrl());
+  const made = [];
+  for (const m of mails) {
+    const item = { id: randomBytes(12).toString('hex'), ...m, status: 'new' };
+    for (const id of m.problemIds) { const p = state.problems.find(x => x.id === id); if (p) p.digestedAt = item.createdAt; }
+    await deliver(item);
+    state.outbox.push(item); made.push(item);
+  }
+  if (state.outbox.length > 500) state.outbox = state.outbox.slice(-500);
+  state.audit.push({ action: 'problem_digest_run', actor, after: { emails: made.length, sent: made.filter(m => m.status === 'sent').length }, at: new Date().toISOString() });
+  saveState();
+  return made;
+}
+{
+  const tick = () => {
+    const { date, hour } = Problems.eat();
+    if (Problems.settleUnchallenged(state.problems)) saveState();
+    if (hour >= Problems.DIGEST_HOUR_EAT && state.problemDigest.lastDate !== date) {
+      state.problemDigest.lastDate = date;
+      runDigest('schedule').catch(err => console.error('[problems] digest failed:', err.message));
+    }
+  };
+  setTimeout(tick, 15_000).unref(); setInterval(tick, 3_600_000).unref();
+}
 ensureDirectoryState(state);
 const photoDir = path.join(storeDir, 'leader-photos');
 let directoryFetcher = null;
@@ -483,7 +585,7 @@ const protectedPages = new Map([
   ['/admin', { file: 'admin.html', roles: ['admin'] }],
   ['/admin.html', { file: 'admin.html', roles: ['admin'] }],
 ]);
-const assets = new Set(['pages.css', 'theme.css', 'home.css', 'polish.css', 'score.css', 'score.js', 'cards.css', 'share-card.js', 'leader.js', 'board.js', 'dashboard.js', 'money.js', 'admin-money.js', 'admin-budgets.js', 'admin-directory.js', 'admin-accounts.js', 'programs.js', 'admin-programs.js', 'national.js', 'admin-national.js', 'password-rules.js', 'setup.js', 'auth.css', 'pages.js', 'auth.js', 'app-pages.js', 'method.js', 'project.js', 'response.js', 'site-access.js', 'pwa.js', 'manifest.webmanifest', 'service-worker.js', 'assets/kenya-landscape.svg', 'assets/logo-mark.svg', 'assets/maandamano.svg', 'assets/nairobi-skyline.jpg', 'assets/hero-protest.jpg', 'assets/hero-flag-sky.jpg', 'assets/hero-flag-closeup.jpg', 'assets/og-card.jpg', 'assets/kenya-areas.json', 'ask.js', 'leader-face.js', 'admin-dirsync.js', 'budget.js', 'admin-budget-year.js', 'works.js', 'program.js', 'admin-works.js', 'admin-shell.js']);
+const assets = new Set(['pages.css', 'theme.css', 'home.css', 'polish.css', 'score.css', 'score.js', 'cards.css', 'share-card.js', 'leader.js', 'board.js', 'dashboard.js', 'money.js', 'admin-money.js', 'admin-budgets.js', 'admin-directory.js', 'admin-accounts.js', 'programs.js', 'admin-programs.js', 'national.js', 'admin-national.js', 'password-rules.js', 'setup.js', 'auth.css', 'pages.js', 'auth.js', 'app-pages.js', 'method.js', 'project.js', 'response.js', 'site-access.js', 'pwa.js', 'manifest.webmanifest', 'service-worker.js', 'assets/kenya-landscape.svg', 'assets/logo-mark.svg', 'assets/maandamano.svg', 'assets/nairobi-skyline.jpg', 'assets/hero-protest.jpg', 'assets/hero-flag-sky.jpg', 'assets/hero-flag-closeup.jpg', 'assets/og-card.jpg', 'assets/kenya-areas.json', 'ask.js', 'leader-face.js', 'admin-dirsync.js', 'budget.js', 'admin-budget-year.js', 'works.js', 'program.js', 'admin-works.js', 'admin-shell.js', 'checks.js', 'admin-checks.js', 'problems.js', 'office.js', 'admin-problems.js', 'requests.js', 'admin-requests.js', 'admin-data.js']);
 function verificationConfig() {
   if (process.env.MVP_DEMO_MODE === 'true') return { enabled:true, demo:true, providerName:'Local demo check', privacyUrl:'' };
   const start = process.env.IDENTITY_PROVIDER_START_URL || '';
@@ -514,6 +616,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && ['/works', '/works.html'].includes(pathname)) return serveFile(res, req, 'works.html');
     if (req.method === 'GET' && ['/program', '/program.html'].includes(pathname)) return serveFile(res, req, 'program.html');
     if (req.method === 'GET' && ['/insights', '/insights.html'].includes(pathname)) return serveFile(res, req, 'insights.html');
+    if (req.method === 'GET' && ['/problems', '/problems.html'].includes(pathname)) return serveFile(res, req, 'problems.html');
+    if (req.method === 'GET' && ['/requests', '/requests.html'].includes(pathname)) return serveFile(res, req, 'requests.html');
+    if (req.method === 'GET' && ['/office', '/office.html'].includes(pathname)) { res.setHeader('X-Robots-Tag', 'noindex'); res.setHeader('Referrer-Policy', 'no-referrer'); return serveFile(res, req, 'office.html'); }
     if (req.method === 'GET' && ['/project', '/project.html'].includes(pathname)) return serveFile(res, req, 'project.html');
     if (req.method === 'GET' && ['/response', '/response.html'].includes(pathname)) return serveFile(res, req, 'response.html');
     if (req.method === 'GET' && ['/register', '/register.html'].includes(pathname)) return redirect(res, '/vote.html');
@@ -802,7 +907,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { demoMode:process.env.MVP_DEMO_MODE==='true',publishedRatings: eligible.reduce((sum, g) => sum + g.voteCount, 0), eligibleLeaders:eligible, thresholds, letterBands:bandsConfigured?letterBands:null, reports, financialYear:financialCycle().fy, note: 'People’s score is the mean of each verified resident’s answered categories, averaged across eligible voters. Evidence Grade remains separate and requires verified project and official source data.' });
     }
     if (req.method === 'GET' && pathname === '/api/directory') {
-      return json(res, 200, { leaders: state.leaderDirectory.map(({ id, office, name, county, area, source, photo, verified }) => ({ id, office, name, county, area, source, photo: photo ? '/leader-photos/' + photo : '', verified: verified || null })) });
+      return json(res, 200, { leaders: state.leaderDirectory.filter(vis).map(({ id, office, name, county, area, source, photo, verified }) => ({ id, office, name, county, area, source, photo: photo ? '/leader-photos/' + photo : '', verified: verified || null })) });
     }
     if (req.method === 'GET' && pathname.startsWith('/leader-photos/')) {
       const file = pathname.slice('/leader-photos/'.length);
@@ -891,7 +996,7 @@ const server = http.createServer(async (req, res) => {
     /* ---------------- What Works library ---------------- */
     const worksPublic = () => { const hide = Works.campaignHidesLeaders(); return state.works.filter(p => !p.withdrawn).map(p => Works.present(p, { hideLeaders: hide })); };
     if (req.method === 'GET' && (pathname === '/api/works' || pathname === '/api/programs')) {
-      const all = worksPublic();
+      const all = worksPublic().filter(vis);
       return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', programs: pathname === '/api/programs' ? all.filter(p => p.tier === 'working') : all, criteria: Works.CRITERIA, statuses: Works.STATUS, evidence: Works.EVIDENCE, sectors: Works.SECTORS, indicators: Works.INDICATORS, leadersHidden: Works.campaignHidesLeaders() });
     }
     const worksCounty = pathname.match(/^\/api\/works\/county\/([^/]{2,40})$/);
@@ -1013,8 +1118,8 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'GET' && pathname === '/api/national/budget') {
-      const years = [...state.nationalBudget].sort((a, b) => b.fy.localeCompare(a.fy)).map(summariseYear);
-      return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', years, trend: budgetTrend(state.nationalBudget), splitLabels: BUDGET_SPLIT, promiseStatus: PROMISE_STATUS });
+      const years = state.nationalBudget.filter(vis).sort((a, b) => b.fy.localeCompare(a.fy)).map(summariseYear);
+      return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', years, trend: budgetTrend(state.nationalBudget.filter(vis)), splitLabels: BUDGET_SPLIT, promiseStatus: PROMISE_STATUS });
     }
     if (pathname === '/api/admin/national/budget') {
       const user = requireRole(req, res, ['admin']); if (!user) return;
@@ -1037,7 +1142,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, saved.length ? 200 : 400, { ok: saved.length > 0, saved, problems, error: saved.length ? undefined : problems.join(' ') });
     }
     if (req.method === 'GET' && pathname === '/api/national') {
-      return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', projects: state.nationalProjects.map(p => summariseNational(p, state.budgetQuestions)) });
+      return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', projects: state.nationalProjects.filter(vis).map(p => summariseNational(p, state.budgetQuestions)) });
     }
     if (pathname === '/api/admin/national') {
       const user = requireRole(req, res, ['admin']); if (!user) return;
@@ -1052,13 +1157,412 @@ const server = http.createServer(async (req, res) => {
         return json(res, saved.length ? 200 : 400, { ok: saved.length > 0, saved: saved.length, problems, error: saved.length ? undefined : problems.slice(0, 5).join(' ') });
       }
     }
+    // ---------- Information requests (Access to Information Act, 2016) ----------
+    if (req.method === 'GET' && pathname === '/api/requests') {
+      const office = clean(url.searchParams.get('office') || '', 60), status = clean(url.searchParams.get('status') || '', 20);
+      const list = state.requests.filter(vis).filter(r => !['pending', 'rejected'].includes(r.status))
+        .map(r => Requests.publicRequest(r, state.offices))
+        .filter(r => (!office || r.office?.name === office || r.transferredFrom?.name === office) && (!status || (status === 'waiting' ? ['awaiting', 'extended', 'approved'].includes(r.status) : r.status === status)))
+        .sort((a, b) => String(b.sentAt || '').localeCompare(String(a.sentAt || '')));
+      const offs = state.offices.filter(vis).filter(o => o.active !== false);
+      return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', act: Requests.ACT, statuses: Requests.STATUS, requesterSet: Boolean(Requests.requesterName()),
+        offices: offs.map(o => ({ id: o.id, name: o.name, county: o.county, constituency: o.constituency || '' })),
+        officeStats: offs.map(o => Requests.officeStats(o, state.requests)).filter(s => s.sent), requests: list.slice(0, 200), total: list.length,
+        budgetHint: (() => { const b = state.budgets.find(x => x.id === clean(url.searchParams.get('budgetId') || '', 80)); return b && vis(b) ? { id: b.id, name: b.name, county: b.county, area: b.area, level: b.level, fy: b.fy } : null; })() });
+    }
+    const reqMatch = pathname.match(/^\/api\/requests\/([a-z0-9-]{6,40})(\/verdict)?$/);
+    if (reqMatch) {
+      const r = state.requests.find(x => x.id === reqMatch[1] && !['pending', 'rejected'].includes(x.status) && vis(x));
+      if (!r) return json(res, 404, { error: 'Request not found.' });
+      if (req.method === 'GET' && !reqMatch[2]) { const k = clean(url.searchParams.get('k') || '', 80); return json(res, 200, { request: Requests.publicRequest(r, state.offices), isRequester: Boolean(k) && Problems.hashToken(k) === r.requesterKeyHash, act: Requests.ACT }); }
+      if (req.method === 'POST' && reqMatch[2]) {
+        if (limited(req, res, 'request-verdict', 10)) return;
+        const data = await readBody(req);
+        if (!data.k || Problems.hashToken(clean(data.k, 80)) !== r.requesterKeyHash) return json(res, 403, { error: 'Only the person who made the request can answer this, using their private link.' });
+        const err = Requests.requesterVerdict(r, data.complete === true, clean(data.note, 600)); if (err) return json(res, 400, { error: err });
+        saveState(); return json(res, 200, { ok: true, request: Requests.publicRequest(r, state.offices) });
+      }
+    }
+    if (req.method === 'POST' && pathname === '/api/requests') {
+      if (limited(req, res, 'request-new', 3)) return;
+      const data = await readBody(req);
+      const v = Requests.normaliseRequest(data, state.offices.filter(vis));
+      if (v.error) return json(res, 400, { error: v.error });
+      const key = Problems.newToken(), id = 'r' + randomBytes(8).toString('hex');
+      state.requests.push({ id, ...v.request, status: 'pending', requesterKeyHash: Problems.hashToken(key), createdAt: new Date().toISOString(), events: [] });
+      state.audit.push({ action: 'request_submitted', actor: 'public', subject: id, at: new Date().toISOString() }); saveState();
+      return json(res, 201, { ok: true, id, key, track: `/requests?id=${id}&k=${key}`, message: 'Thank you. A person checks each request, usually within a day, then it is sent to the office and published here with its deadline.' });
+    }
+    // Admin: requests, the data explorer, and the sample-data switch.
+    if (pathname.startsWith('/api/admin/requests') || pathname.startsWith('/api/admin/data') || pathname === '/api/admin/samples') {
+      const user = requireRole(req, res, ['admin']); if (!user) return;
+      if (pathname === '/api/admin/samples') {
+        if (req.method === 'POST') { const data = await readBody(req); state.settings.showSamples = data.show === true; state.audit.push({ action: 'samples_' + (data.show === true ? 'shown' : 'hidden'), actor: user.id, at: new Date().toISOString() }); saveState(); }
+        return json(res, 200, { show: state.settings.showSamples !== false });
+      }
+      if (req.method === 'GET' && pathname === '/api/admin/requests') {
+        return json(res, 200, { requests: state.requests.map(r => ({ ...Requests.publicRequest(r, state.offices), status: r.status === 'pending' || r.status === 'rejected' ? r.status : Requests.effectiveStatus(r), createdAt: r.createdAt, officeId: r.officeId, rejectReason: r.rejectReason || '' }))
+          .sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || String(b.createdAt).localeCompare(String(a.createdAt))),
+          offices: state.offices.map(o => ({ id: o.id, name: o.name, active: o.active !== false })), rejectReasons: Requests.REJECT_REASONS, actions: Requests.OFFICE_ACTIONS, requester: Requests.requesterName(), act: Requests.ACT });
+      }
+      const rm = pathname.match(/^\/api\/admin\/requests\/([a-z0-9-]{6,40})$/);
+      if (req.method === 'POST' && rm) {
+        const r = state.requests.find(x => x.id === rm[1]); if (!r) return json(res, 404, { error: 'Request not found.' });
+        const data = await readBody(req);
+        const audit = a => state.audit.push({ action: 'request_' + a, actor: user.id, subject: r.id, at: new Date().toISOString() });
+        if (data.action === 'approve' || data.action === 'route') {
+          if (data.action === 'approve' && r.status !== 'pending') return json(res, 400, { error: 'This request has already been decided.' });
+          if (data.action === 'route' && r.status !== 'transferred') return json(res, 400, { error: 'Only a transferred request can be sent to a new office.' });
+          const o = state.offices.find(x => x.id === (data.officeId || r.officeId) && x.active !== false);
+          if (!o) return json(res, 400, { error: 'Choose an active office (switch it on under Office contacts first).' });
+          if (data.action === 'approve') {
+            const subject = clean(data.subject, 140), details = typeof data.details === 'string' ? data.details.trim().replace(/[<>]/g, '').slice(0, 1500) : '';
+            if (subject) r.subject = subject; if (details.length >= 40) r.details = details;
+            if (typeof data.urgent === 'boolean') r.urgent = data.urgent;
+            r.events.push({ at: new Date().toISOString(), type: 'approved', by: 'admin', message: 'Checked and approved for sending.' });
+          } else r.events.push({ at: new Date().toISOString(), type: 'routed', by: 'admin', message: `Sent on to ${o.name}. The deadline still counts from the first request (s.10(3)).` });
+          Object.assign(r, { officeId: o.id, status: 'approved', reviewedBy: user.id });
+          const item = await queueRequestEmail(r);
+          audit(data.action === 'approve' ? 'approved' : 'routed'); saveState();
+          return json(res, 200, { ok: true, email: item?.status || null, reason: item?.reason || '' });
+        }
+        if (data.action === 'reject') {
+          if (r.status !== 'pending') return json(res, 400, { error: 'This request has already been decided.' });
+          if (!Requests.REJECT_REASONS[data.reason]) return json(res, 400, { error: 'Choose why it is not sent.' });
+          Object.assign(r, { status: 'rejected', rejectReason: data.reason, reviewedBy: user.id }); audit('rejected'); saveState();
+          return json(res, 200, { ok: true });
+        }
+        if (data.action === 'record') {
+          const err = Requests.officeReply(r, data.reply, { message: data.message, links: data.links, extensionDays: data.extensionDays, by: 'admin' });
+          if (err) return json(res, 400, { error: err });
+          audit('reply_recorded'); saveState(); return json(res, 200, { ok: true });
+        }
+        if (data.action === 'withdraw') {
+          if (['answered', 'partial', 'refused', 'rejected', 'withdrawn'].includes(r.status)) return json(res, 400, { error: 'This request is already closed.' });
+          r.status = 'withdrawn'; r.events.push({ at: new Date().toISOString(), type: 'withdrawn', by: 'admin', message: clean(data.message, 300) }); audit('withdrawn'); saveState();
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 400, { error: 'Unknown action.' });
+      }
+      if (req.method === 'GET' && (pathname === '/api/admin/data' || pathname === '/api/admin/data.csv' || pathname === '/api/admin/data.json')) {
+        const p = url.searchParams, name = clean(p.get('dataset') || 'problems', 40);
+        const filters = Object.fromEntries([...p.entries()].filter(([k]) => k.startsWith('f_')).map(([k, v]) => [k.slice(2), clean(v, 200)]));
+        const full = pathname !== '/api/admin/data';
+        const out = Datasets.query(state, name, { filters, from: clean(p.get('from') || '', 10), to: clean(p.get('to') || '', 10), q: clean(p.get('q') || '', 120), groupBy: clean(p.get('groupBy') || '', 40), limit: full ? 0 : 200 });
+        if (out.error) return json(res, 400, out);
+        state.audit.push({ action: full ? 'data_downloaded' : 'data_viewed', actor: user.id, subject: name, after: full ? { rows: out.total, format: pathname.endsWith('.csv') ? 'csv' : 'json' } : undefined, at: new Date().toISOString() });
+        if (full) saveState();
+        if (!full) return json(res, 200, { ...out, datasets: Object.fromEntries(Object.entries(Datasets.DATASETS).map(([k, v]) => [k, { label: v.label, from: v.from }])) });
+        const stamp = new Date().toISOString().slice(0, 10), fname = `cheki-kiongozi-${name}-${stamp}`;
+        const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' };
+        if (pathname.endsWith('.csv')) { res.writeHead(200, { ...headers, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${fname}.csv"` }); return res.end('\ufeff' + Datasets.toCsv(out.columns, out.rows)); }
+        res.writeHead(200, { ...headers, 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="${fname}.json"` });
+        return res.end(JSON.stringify({ dataset: name, label: out.label, exportedAt: new Date().toISOString(), filters, rows: out.rows }, null, 2));
+      }
+    }
+    // ---------- Report a problem ----------
+    if (req.method === 'GET' && pathname === '/api/problems') {
+      const q = k => clean(url.searchParams.get(k) || '', 80);
+      const county = q('county'), constituency = q('constituency'), ward = q('ward'), status = q('status');
+      const list = state.problems.filter(vis).filter(p => !['pending', 'rejected'].includes(p.status))
+        .filter(p => (!county || p.county === county) && (!constituency || p.constituency === constituency) && (!ward || p.ward === ward))
+        .filter(p => !status || (status === 'open' ? p.status !== 'fixed' : p.status === status))
+        .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
+      const offices = state.offices.filter(vis).filter(o => o.active !== false && (!county || o.county === county));
+      return json(res, 200, {
+        demoMode: process.env.MVP_DEMO_MODE === 'true', categories: Object.fromEntries(Object.entries(Problems.CATEGORIES).map(([k, v]) => [k, v.label])), statuses: Problems.STATUS,
+        coveredCounties: [...new Set(state.offices.filter(o => o.active !== false).map(o => o.county))].sort(),
+        problems: list.slice(0, 200).map(p => Problems.publicProblem(p, state.offices)), total: list.length,
+        offices: offices.map(o => Problems.officeStats(o, state.problems)), minFixed: Problems.MIN_FIXED_FOR_MEDIAN, confirmDays: Problems.CONFIRM_WINDOW_DAYS
+      });
+    }
+    if (req.method === 'GET' && pathname === '/api/problems/leader') {
+      const office = clean(url.searchParams.get('office') || '', 40), county = clean(url.searchParams.get('county') || '', 60), area = clean(url.searchParams.get('area') || '', 80);
+      const offs = state.offices.filter(vis).filter(o => o.active !== false && o.county === county && (office === 'Governor' ? o.level === 'county' : office === 'MP' ? o.level === 'constituency' && o.constituency === area : false));
+      const stats = offs.map(o => Problems.officeStats(o, state.problems));
+      const sum = k => stats.reduce((a, s) => a + s[k], 0);
+      const told = state.problems.filter(p => p.notifiedAt && offs.some(o => o.id === (p.fixedOfficeId || p.officeId)));
+      const fixDays = told.filter(p => p.status === 'fixed').map(p => (Date.parse(p.fixedAt) - Date.parse(p.notifiedAt)) / 864e5).sort((a, b) => a - b);
+      const mid = fixDays.length >= Problems.MIN_FIXED_FOR_MEDIAN ? Math.round((fixDays.length % 2 ? fixDays[fixDays.length >> 1] : (fixDays[fixDays.length / 2 - 1] + fixDays[fixDays.length / 2]) / 2) * 10) / 10 : null;
+      return json(res, 200, { offices: stats, told: sum('told'), fixed: sum('fixed'), open: sum('open'), unanswered: sum('unanswered'), medianDaysToFix: mid, minFixed: Problems.MIN_FIXED_FOR_MEDIAN });
+    }
+    const probMatch = pathname.match(/^\/api\/problems\/([a-z0-9-]{6,40})(\/confirm)?$/);
+    if (probMatch && probMatch[1] !== 'leader') {
+      const p = state.problems.find(x => x.id === probMatch[1] && !['pending', 'rejected'].includes(x.status));
+      if (!p) return json(res, 404, { error: 'Report not found.' });
+      const k = clean(url.searchParams.get('k') || '', 80);
+      if (req.method === 'GET' && !probMatch[2]) return json(res, 200, { problem: Problems.publicProblem(p, state.offices), isReporter: Boolean(k) && Problems.hashToken(k) === p.reporterKeyHash, confirmDays: Problems.CONFIRM_WINDOW_DAYS });
+      if (req.method === 'POST' && probMatch[2]) {
+        if (limited(req, res, 'problem-confirm', 10)) return;
+        const data = await readLargeBody(req, 4_200_000);
+        const byReporter = Boolean(data.k) && Problems.hashToken(clean(data.k, 80)) === p.reporterKeyHash;
+        const who = Checks.reporterKey(state.checksSecret, byReporter ? 'reporter' : 'ip:' + (req.socket.remoteAddress || ''));
+        p.claimVoters ??= [];
+        if (p.claimVoters.includes(who)) return json(res, 409, { error: 'You already answered for this fix. Thank you.' });
+        let photo = null;
+        if (data.photo) { if (!await Checks.checkPhotosSupported()) return json(res, 503, { error: 'Photos are not switched on for this site yet.' }); photo = Checks.storePending(problemPhotoDir, await Checks.cleanPhoto(Checks.decodePhoto(data.photo))); }
+        // A confirmation photo goes public only after review, so it is kept with the event but marked pending.
+        const err = Problems.residentConfirm(p, data.fixed === true, { byReporter, note: clean(data.note, 400), photo: null });
+        if (err) return json(res, 400, { error: err });
+        if (photo) { p.pendingPhotos ??= []; p.pendingPhotos.push({ photo, at: new Date().toISOString(), eventIndex: p.events.length - 1 }); }
+        p.claimVoters.push(who);
+        if (p.status !== 'fixed_claimed') p.claimVoters = [];
+        state.audit.push({ action: data.fixed === true ? 'problem_fix_confirmed' : 'problem_fix_disputed', actor: byReporter ? 'reporter' : 'public', subject: p.id, at: new Date().toISOString() }); saveState();
+        return json(res, 200, { ok: true, problem: Problems.publicProblem(p, state.offices), message: data.fixed === true ? 'Thank you. The report is now marked fixed.' : 'Thank you. The report is open again, and the office’s clock keeps running.' });
+      }
+    }
+    if (req.method === 'POST' && pathname === '/api/problems') {
+      if (limited(req, res, 'problem-report', 4)) return;
+      const data = await readLargeBody(req, 4_200_000);
+      const r = Problems.normaliseProblem(data, AREAS);
+      if (r.error) return json(res, 400, { error: r.error });
+      let photo = null;
+      if (data.photo) { if (!await Checks.checkPhotosSupported()) return json(res, 503, { error: 'Photos are not switched on yet. Send the report without a photo.' }); photo = Checks.storePending(problemPhotoDir, await Checks.cleanPhoto(Checks.decodePhoto(data.photo))); }
+      const key = Problems.newToken(), id = 'p' + randomBytes(8).toString('hex');
+      state.problems.push({ id, ...r.problem, photo, location: Checks.roundLocation(data.location), reporterKeyHash: Problems.hashToken(key), officeId: null, status: 'pending', createdAt: new Date().toISOString(), events: [] });
+      state.audit.push({ action: 'problem_reported', actor: 'public', subject: id, at: new Date().toISOString() }); saveState();
+      return json(res, 201, { ok: true, id, key, track: `/problems?id=${id}&k=${key}`, message: 'Thank you. A person checks each report, usually within a day, then it is published and sent to the office responsible.' });
+    }
+    if (req.method === 'GET' && pathname.startsWith('/problem-photos/')) {
+      const f = pathname.slice('/problem-photos/'.length);
+      const p = Checks.checkPhotoPath(problemPhotoDir, f, { allowPending: currentUser(req)?.role === 'admin' });
+      if (!p) return send(res, 404, 'Not found');
+      const live = p === path.join(problemPhotoDir, f);
+      res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': live ? 'public, max-age=604800' : 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return fs.createReadStream(p).pipe(res);
+    }
+    // Office reply page (private link, no account).
+    if (pathname === '/api/office') {
+      if (limited(req, res, 'office', 60)) return;
+      const data = req.method === 'POST' ? await readBody(req) : {};
+      const t = clean(req.method === 'POST' ? data.t : (url.searchParams.get('t') || ''), 80);
+      const o = t.length >= 40 && state.offices.find(x => x.active !== false && x.token && x.token.length === t.length && timingSafeEqual(Buffer.from(x.token), Buffer.from(t)));
+      if (!o) return json(res, 404, { error: 'This link is not valid. Ask Cheki Kiongozi for a new one.' });
+      if (req.method === 'POST' && data.requestId) {
+        const r = state.requests.find(x => x.id === clean(data.requestId, 40) && x.officeId === o.id);
+        if (!r) return json(res, 404, { error: 'That request is not with your office.' });
+        const err = Requests.officeReply(r, data.action, { message: data.message, links: data.links, extensionDays: data.extensionDays });
+        if (err) return json(res, 400, { error: err });
+        state.audit.push({ action: `request_office_${data.action}`, actor: 'office:' + o.id, subject: r.id, at: new Date().toISOString() }); saveState();
+      } else if (req.method === 'POST') {
+        const p = state.problems.find(x => x.id === clean(data.problemId, 40) && x.officeId === o.id);
+        if (!p) return json(res, 404, { error: 'That report is not with your office.' });
+        const err = Problems.officeReply(p, data.action, data.message);
+        if (err) return json(res, 400, { error: err });
+        if (data.action === 'not_ours') routeUnrouted();
+        state.audit.push({ action: `office_reply_${data.action}`, actor: 'office:' + o.id, subject: p.id, at: new Date().toISOString() }); saveState();
+      }
+      const mine = state.problems.filter(p => p.officeId === o.id && p.notifiedAt || (p.fixedOfficeId === o.id));
+      const reqs = state.requests.filter(r => (r.officeId === o.id && r.sentAt) || r.decidedBy === o.id || r.transferredFrom === o.id);
+      return json(res, 200, { office: { name: o.name, county: o.county, constituency: o.constituency }, actions: Problems.OFFICE_ACTIONS, confirmDays: Problems.CONFIRM_WINDOW_DAYS,
+        requestActions: Requests.OFFICE_ACTIONS, act: Requests.ACT, requestStats: Requests.officeStats(o, state.requests),
+        requests: reqs.sort((a, b) => String(b.sentAt || '').localeCompare(String(a.sentAt || ''))).map(r => ({ ...Requests.publicRequest(r, state.offices), mine: r.officeId === o.id })),
+        stats: Problems.officeStats(o, state.problems),
+        problems: mine.sort((a, b) => (a.status === 'fixed') - (b.status === 'fixed') || String(a.notifiedAt).localeCompare(String(b.notifiedAt))).map(p => ({ ...Problems.publicProblem(p, state.offices), location: p.location || null })) });
+    }
+    // Admin: reports, offices, outbox.
+    if (pathname.startsWith('/api/admin/problems') || pathname.startsWith('/api/admin/offices') || pathname.startsWith('/api/admin/outbox') || pathname.startsWith('/api/admin/requests') || pathname.startsWith('/api/admin/data') || pathname === '/api/admin/samples') {
+      const user = requireRole(req, res, ['admin']); if (!user) return;
+      const audit = (action, subject, after) => state.audit.push({ action, actor: user.id, subject, after, at: new Date().toISOString() });
+      if (req.method === 'GET' && pathname === '/api/admin/problems') {
+        return json(res, 200, {
+          problems: state.problems.map(p => ({ ...Problems.publicProblem(p, state.offices), status: p.status, createdAt: p.createdAt, location: p.location || null, photo: p.photo ? '/problem-photos/' + p.photo : null, officeId: p.officeId, misrouted: Boolean(p.misrouted), suggested: p.status === 'pending' ? (Problems.routeProblem(state.offices, p)?.id || null) : null, pendingPhotos: (p.pendingPhotos || []).map(x => '/problem-photos/' + x.photo) }))
+            .sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || String(b.createdAt).localeCompare(String(a.createdAt))),
+          offices: state.offices.map(o => ({ id: o.id, name: o.name, active: o.active !== false })), rejectReasons: Problems.REJECT_REASONS, categories: Object.fromEntries(Object.entries(Problems.CATEGORIES).map(([k, v]) => [k, v.label]))
+        });
+      }
+      const pm = pathname.match(/^\/api\/admin\/problems\/([a-z0-9-]{6,40})$/);
+      if (req.method === 'POST' && pm) {
+        const p = state.problems.find(x => x.id === pm[1]); if (!p) return json(res, 404, { error: 'Report not found.' });
+        const data = await readBody(req);
+        if (data.action === 'blur') {
+          if (!p.photo) return json(res, 400, { error: 'This report has no photo.' });
+          const boxes = Checks.normaliseBoxes(data.boxes); if (!boxes.length) return json(res, 400, { error: 'Drag a box over each face or number plate first.' });
+          const src = Checks.checkPhotoPath(problemPhotoDir, p.photo, { allowPending: true }); if (!src) return json(res, 404, { error: 'Photo not found.' });
+          const wasLive = src === path.join(problemPhotoDir, p.photo);
+          const out = await Checks.blurRegions(fs.readFileSync(src), boxes); const old = p.photo;
+          p.photo = Checks.storePending(problemPhotoDir, out);
+          if (old !== p.photo) { if (wasLive) { try { fs.unlinkSync(src); } catch {} Checks.publishPhoto(problemPhotoDir, p.photo); } else Checks.removePending(problemPhotoDir, old); }
+          audit('problem_photo_blurred', p.id, { areas: boxes.length }); saveState();
+          return json(res, 200, { ok: true, photo: '/problem-photos/' + p.photo });
+        }
+        if (data.action === 'remove_photo') { if (p.photo) { Checks.removePending(problemPhotoDir, p.photo); try { fs.unlinkSync(path.join(problemPhotoDir, p.photo)); } catch {} } p.photo = null; audit('problem_photo_removed', p.id); saveState(); return json(res, 200, { ok: true }); }
+        if (data.action === 'publish') {
+          if (p.status !== 'pending') return json(res, 400, { error: 'This report has already been decided.' });
+          if (p.photo && data.facesChecked !== true) return json(res, 400, { error: 'Confirm that no face, child, number plate or house number can be recognised in the photo.' });
+          const desc = clean(data.description, 600), place = clean(data.place, 160);
+          if (desc) p.description = desc; if (place) p.place = place;
+          if (Problems.CATEGORIES[data.category]) p.category = data.category;
+          if (p.photo && !Checks.publishPhoto(problemPhotoDir, p.photo)) return json(res, 404, { error: 'Photo not found.' });
+          const chosen = data.officeId ? state.offices.find(o => o.id === data.officeId && o.active !== false) : Problems.routeProblem(state.offices, p);
+          Object.assign(p, { status: 'open', publishedAt: new Date().toISOString(), reviewedBy: user.id, officeId: chosen?.id || null });
+          p.events.push(Problems.event('published', 'admin'));
+          if (chosen) p.events.push(Problems.event('routed', 'system', { message: `Sent to ${chosen.name}.`, officeId: chosen.id }));
+          audit('problem_published', p.id, { officeId: p.officeId }); saveState();
+          return json(res, 200, { ok: true, officeId: p.officeId });
+        }
+        if (data.action === 'reject') {
+          if (p.status !== 'pending') return json(res, 400, { error: 'This report has already been decided.' });
+          if (!Problems.REJECT_REASONS[data.reason]) return json(res, 400, { error: 'Choose why it is not published.' });
+          if (p.photo) Checks.removePending(problemPhotoDir, p.photo);
+          Object.assign(p, { status: 'rejected', rejectReason: data.reason, photo: null, location: null, reviewedBy: user.id });
+          audit('problem_rejected', p.id, { reason: data.reason }); saveState();
+          return json(res, 200, { ok: true });
+        }
+        if (data.action === 'route') {
+          const o = state.offices.find(x => x.id === data.officeId && x.active !== false);
+          if (!o) return json(res, 400, { error: 'Choose an office.' });
+          if (['pending', 'rejected', 'fixed'].includes(p.status)) return json(res, 400, { error: 'Only open reports can be sent to another office.' });
+          Object.assign(p, { officeId: o.id, notifiedAt: null, digestedAt: null, misrouted: false });
+          p.events.push(Problems.event('routed', 'admin', { message: `Sent to ${o.name}.`, officeId: o.id }));
+          audit('problem_routed', p.id, { officeId: o.id }); saveState();
+          return json(res, 200, { ok: true });
+        }
+        if (data.action === 'approve_photo' || data.action === 'drop_photo') {
+          const i = (p.pendingPhotos || []).findIndex(x => '/problem-photos/' + x.photo === data.photo);
+          if (i < 0) return json(res, 404, { error: 'Photo not found.' });
+          const [item] = p.pendingPhotos.splice(i, 1);
+          if (data.action === 'approve_photo') { if (data.facesChecked !== true) return json(res, 400, { error: 'Confirm nothing recognisable remains.' }); Checks.publishPhoto(problemPhotoDir, item.photo); if (p.events[item.eventIndex]) p.events[item.eventIndex].photo = item.photo; }
+          else Checks.removePending(problemPhotoDir, item.photo);
+          audit('problem_followup_photo_' + (data.action === 'approve_photo' ? 'published' : 'removed'), p.id); saveState();
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 400, { error: 'Unknown action.' });
+      }
+      if (pathname === '/api/admin/offices') {
+        if (req.method === 'GET') return json(res, 200, { offices: state.offices.map(o => ({ ...o, token: undefined, replyLink: `${problemBaseUrl()}/office?t=${o.token}`, stats: Problems.officeStats(o, state.problems) })), categories: Object.fromEntries(Object.entries(Problems.CATEGORIES).map(([k, v]) => [k, { label: v.label, level: v.level }])) });
+        if (req.method === 'POST') {
+          const data = await readBody(req);
+          const r = Problems.normaliseOffice(data, AREAS); if (r.error) return json(res, 400, { error: r.error });
+          const existing = data.id && state.offices.find(o => o.id === data.id);
+          if (existing) Object.assign(existing, r.office, { verifiedAt: new Date().toISOString(), verifiedBy: user.id });
+          else state.offices.push({ id: 'off-' + randomBytes(6).toString('hex'), ...r.office, active: true, token: Problems.newToken(), verifiedAt: new Date().toISOString(), verifiedBy: user.id });
+          const routed = routeUnrouted();
+          audit(existing ? 'office_updated' : 'office_added', existing?.id || state.offices.at(-1).id); saveState();
+          return json(res, 200, { ok: true, routed });
+        }
+      }
+      const om = pathname.match(/^\/api\/admin\/offices\/([a-z0-9-]{4,40})$/);
+      if (req.method === 'POST' && om) {
+        const o = state.offices.find(x => x.id === om[1]); if (!o) return json(res, 404, { error: 'Office not found.' });
+        const data = await readBody(req);
+        if (data.action === 'rotate') o.token = Problems.newToken();
+        else if (data.action === 'deactivate') { o.active = false; for (const p of state.problems) if (p.officeId === o.id && p.status !== 'fixed') { p.officeId = null; p.notifiedAt = null; p.digestedAt = null; } routeUnrouted(); }
+        else if (data.action === 'activate') { o.active = true; routeUnrouted(); }
+        else return json(res, 400, { error: 'Unknown action.' });
+        audit('office_' + data.action, o.id); saveState();
+        return json(res, 200, { ok: true });
+      }
+      if (req.method === 'GET' && pathname === '/api/admin/outbox') {
+        const cfg = Problems.mailConfig();
+        return json(res, 200, { mail: { sending: cfg.sending, provider: cfg.provider || '', reason: cfg.reason || '' }, digestHour: Problems.DIGEST_HOUR_EAT, lastRun: state.problemDigest.lastDate, items: [...state.outbox].reverse().slice(0, 100).map(m => ({ ...m, office: state.offices.find(o => o.id === m.officeId)?.name || '' })) });
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/outbox/prepare') {
+        const made = await runDigest(user.id);
+        return json(res, 200, { ok: true, made: made.length, sent: made.filter(m => m.status === 'sent').length, message: made.length ? '' : 'Nothing new to send: every published report is already in an email.' });
+      }
+      const xm = pathname.match(/^\/api\/admin\/outbox\/([0-9a-f]{24})$/);
+      if (req.method === 'POST' && xm) {
+        const item = state.outbox.find(m => m.id === xm[1]); if (!item) return json(res, 404, { error: 'Email not found.' });
+        const data = await readBody(req);
+        if (['sent', 'delivered_by_hand'].includes(item.status)) return json(res, 400, { error: 'This email has already gone.' });
+        if (data.action === 'delivered_by_hand') { item.status = 'delivered_by_hand'; item.sentAt = new Date().toISOString(); item.deliveredBy = user.id; afterDelivery(item); }
+        else if (data.action === 'send') { await deliver(item); if (item.status !== 'sent') { saveState(); return json(res, 400, { error: item.error || item.reason || 'Could not send.' }); } }
+        else return json(res, 400, { error: 'Unknown action.' });
+        audit('outbox_' + item.status, item.id); saveState();
+        return json(res, 200, { ok: true, status: item.status });
+      }
+      return json(res, 404, { error: 'Not found.' });
+    }
+    // Residents verify projects.
+    if (req.method === 'GET' && pathname === '/api/checks/summary') {
+      return json(res, 200, { summaries: Checks.allSummaries(state.projectChecks.filter(vis)), observations: Checks.OBSERVATIONS, notFoundNeeded: Checks.NOT_FOUND_CONFIRMATIONS, photosEnabled: await Checks.checkPhotosSupported() });
+    }
+    if (req.method === 'GET' && pathname === '/api/checks') {
+      const budgetId = clean(url.searchParams.get('budgetId') || '', 80), itemId = clean(url.searchParams.get('itemId') || '', 60);
+      const target = Checks.findTarget(state, budgetId, itemId);
+      if (!target) return json(res, 404, { error: 'Project not found.' });
+      const list = state.projectChecks.filter(c => c.budgetId === budgetId && c.itemId === itemId);
+      return json(res, 200, { target: { title: target.title, place: target.place, fund: target.fund }, summary: Checks.summarise(list), checks: list.filter(c => c.review === 'published').sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt))).map(Checks.publicCheck) });
+    }
+    if (req.method === 'POST' && pathname === '/api/checks') {
+      if (limited(req, res, 'project-check', 5)) return;
+      if (!await Checks.checkPhotosSupported()) return json(res, 503, { error: 'Photo checks are not switched on for this site yet.' });
+      const data = await readLargeBody(req, 4_200_000);
+      const r = Checks.normaliseCheck(data, state);
+      if (r.error) return json(res, 400, { error: r.error });
+      const voter = currentVoter(req);
+      const reporter = Checks.reporterKey(state.checksSecret, voter?.voterHash ? 'v:' + voter.voterHash : 'ip:' + (req.socket.remoteAddress || 'unknown'));
+      const recent = state.projectChecks.find(c => c.reporter === reporter && c.budgetId === r.check.budgetId && c.itemId === r.check.itemId && c.review !== 'rejected' && Date.now() - Date.parse(c.createdAt) < 30 * 864e5);
+      if (recent) return json(res, 409, { error: 'You already sent a check for this project in the last 30 days. Thank you.' });
+      const photo = Checks.storePending(checkPhotoDir, await Checks.cleanPhoto(Checks.decodePhoto(data.photo)));
+      state.projectChecks.push({ id: randomBytes(12).toString('hex'), ...r.check, photo, reporter, verifiedResident: Boolean(voter?.voterHash), review: 'pending', createdAt: new Date().toISOString() });
+      state.audit.push({ action: 'project_check_submitted', actor: 'public', subject: Checks.targetKey(r.check.budgetId, r.check.itemId), at: new Date().toISOString() });
+      saveState();
+      return json(res, 201, { ok: true, message: 'Thank you. A person will check your photo and blur any faces or number plates before it is published. This usually takes a few days.' });
+    }
+    if (req.method === 'GET' && pathname.startsWith('/project-photos/')) {
+      const file = pathname.slice('/project-photos/'.length);
+      const p = Checks.checkPhotoPath(checkPhotoDir, file, { allowPending: currentUser(req)?.role === 'admin' });
+      if (!p) return send(res, 404, 'Not found');
+      const live = p === path.join(checkPhotoDir, file);
+      res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': live ? 'public, max-age=604800' : 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return fs.createReadStream(p).pipe(res);
+    }
+    if (req.method === 'GET' && pathname === '/api/admin/checks') {
+      const user = requireRole(req, res, ['admin']); if (!user) return;
+      const rows = state.projectChecks.map(c => {
+        const t = Checks.findTarget(state, c.budgetId, c.itemId);
+        const sameReporter = state.projectChecks.filter(x => x.reporter === c.reporter).length;
+        return { id: c.id, demo: Boolean(c.demo), observation: c.observation, label: Checks.OBSERVATIONS[c.observation], note: c.note, takenAt: c.takenAt, createdAt: c.createdAt, location: c.location, photo: '/project-photos/' + c.photo, verifiedResident: c.verifiedResident, review: c.review, rejectReason: c.rejectReason ? Checks.REJECT_REASONS[c.rejectReason] : '', blurred: c.blurred || 0, reporterChecks: sameReporter, target: t ? { title: t.title, place: t.place, fund: t.fund, budgetId: c.budgetId, itemId: c.itemId } : null };
+      }).sort((a, b) => (a.review === 'pending' ? 0 : 1) - (b.review === 'pending' ? 0 : 1) || String(b.createdAt).localeCompare(String(a.createdAt)));
+      return json(res, 200, { checks: rows, rejectReasons: Checks.REJECT_REASONS });
+    }
+    const checkMatch = pathname.match(/^\/api\/admin\/checks\/([0-9a-f]{24})$/);
+    if (req.method === 'POST' && checkMatch) {
+      const user = requireRole(req, res, ['admin']); if (!user) return;
+      const c = state.projectChecks.find(x => x.id === checkMatch[1]);
+      if (!c) return json(res, 404, { error: 'Check not found.' });
+      const data = await readBody(req);
+      if (data.action === 'blur') {
+        if (c.review !== 'pending') return json(res, 400, { error: 'Only checks waiting for review can be edited.' });
+        const boxes = Checks.normaliseBoxes(data.boxes);
+        if (!boxes.length) return json(res, 400, { error: 'Drag a box over each face or number plate first.' });
+        const p = Checks.checkPhotoPath(checkPhotoDir, c.photo, { allowPending: true });
+        if (!p) return json(res, 404, { error: 'Photo not found.' });
+        const out = await Checks.blurRegions(fs.readFileSync(p), boxes);
+        const old = c.photo; c.photo = Checks.storePending(checkPhotoDir, out); if (old !== c.photo) Checks.removePending(checkPhotoDir, old);
+        c.blurred = (c.blurred || 0) + boxes.length;
+        state.audit.push({ action: 'project_check_blurred', actor: user.id, subject: c.id, after: { areas: boxes.length }, at: new Date().toISOString() }); saveState();
+        return json(res, 200, { ok: true, photo: '/project-photos/' + c.photo, blurred: c.blurred });
+      }
+      if (data.action === 'publish') {
+        if (c.review !== 'pending') return json(res, 400, { error: 'This check has already been decided.' });
+        if (data.facesChecked !== true) return json(res, 400, { error: 'Confirm that no faces, children, number plates or house numbers can be recognised.' });
+        if (!Checks.publishPhoto(checkPhotoDir, c.photo)) return json(res, 404, { error: 'Photo not found.' });
+        Object.assign(c, { review: 'published', facesChecked: true, publishedAt: new Date().toISOString(), reviewedBy: user.id });
+        // The reviewer has seen the location; it is not needed after publication.
+        c.location = null;
+      } else if (data.action === 'reject') {
+        if (c.review !== 'pending') return json(res, 400, { error: 'This check has already been decided.' });
+        if (!Checks.REJECT_REASONS[data.reason]) return json(res, 400, { error: 'Choose why it is rejected.' });
+        Checks.removePending(checkPhotoDir, c.photo);
+        Object.assign(c, { review: 'rejected', rejectReason: data.reason, reviewedBy: user.id, reviewedAt: new Date().toISOString(), location: null });
+      } else if (data.action === 'withdraw') {
+        if (c.review !== 'published') return json(res, 400, { error: 'Only published checks can be withdrawn.' });
+        Object.assign(c, { review: 'rejected', rejectReason: Checks.REJECT_REASONS[data.reason] ? data.reason : 'unsafe', reviewedBy: user.id, reviewedAt: new Date().toISOString() });
+        try { fs.renameSync(path.join(checkPhotoDir, c.photo), path.join(checkPhotoDir, 'pending', c.photo)); } catch { /* already moved */ }
+      } else return json(res, 400, { error: 'Unknown action.' });
+      state.audit.push({ action: `project_check_${c.review === 'published' ? 'published' : data.action === 'withdraw' ? 'withdrawn' : 'rejected'}`, actor: user.id, subject: c.id, at: new Date().toISOString() }); saveState();
+      return json(res, 200, { ok: true, review: c.review });
+    }
     if (req.method === 'GET' && pathname === '/api/budgets') {
-      return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', budgets: state.budgets.map(b => summariseBudget(b, state.budgetQuestions)) });
+      return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', budgets: state.budgets.filter(vis).sort((a, b) => (b.real ? 1 : 0) - (a.real ? 1 : 0)).map(b => summariseBudget(b, state.budgetQuestions)) });
     }
     const budgetMatch = pathname.match(/^\/api\/budgets\/([a-z0-9-]{3,80})(\/ask)?$/);
     if (budgetMatch) {
       const budget = state.budgets.find(b => b.id === budgetMatch[1]) || state.nationalProjects.find(p => p.id === budgetMatch[1]);
-      if (!budget) return json(res, 404, { error: 'Budget not found.' });
+      if (!budget || !vis(budget)) return json(res, 404, { error: 'Budget not found.' });
       if (req.method === 'GET' && !budgetMatch[2]) return json(res, 200, budgetDetail(budget, state.budgetQuestions));
       if (req.method === 'POST' && budgetMatch[2]) {
         if (limited(req, res, 'budget-ask', 6)) return;

@@ -38,6 +38,67 @@ Identity, one-score-per-leader and the home-area rule are enforced before a scor
 
 `/money` follows each county budget and NG-CDF allocation: allocated, released, spent, the part traced to published projects and purchases, the part spent but not yet traced, and the part not spent. Items show their status (completed, ongoing, stalled, not started, paid but not delivered). Residents can ask where money went; the count is public, the question text is private. Admins publish the office’s reply, or hide a question, under “Money questions” on `/admin`; replies then appear on the budget. Ask Kiongozi reads the same figures.
 
+## Ask for documents (information requests)
+
+Adapted from mySociety's WhatDoTheyKnow. `/requests` (the "Requests" menu link, and "Request the documents" on every budget) lets residents ask a public office for budget documents, payment records, project files or contracts under the **Access to Information Act, 2016** (Cap. 7M; text checked against the Kenya Law consolidation as at 31 Dec 2022).
+
+- **The law, as built in (`requests.mjs`):**
+  - a request is in writing, with enough detail to identify the records (s.8); no reason is needed (s.4(2)); no fee to ask (s.12(1));
+  - a decision is due within **21 days** (s.9(1)), or **48 hours** where life or liberty is concerned (s.9(2));
+  - the office can extend **once**, by up to **14 days**, giving a reason (s.9(3)), or **transfer** the request to the office that holds the information, in which case the deadline still counts from the first request (s.10);
+  - **no answer in time counts as a refusal** (s.9(6));
+  - the requester can then ask the **Commission on Administrative Justice** to review it within **30 days** (s.14). The page links to the Commission's Access to Information Center.
+- **Review:** `/admin` → Reports → Information requests. The reviewer checks that a request asks for public records, not personal information, can tidy the wording, chooses the office, and approves it. A formal request email (one per request, citing the Act, with the office's reply link) goes into the outbox. The 21 days start when it is sent.
+- **Office replies:** through the same private reply link as problem reports. An office can acknowledge, extend, provide the information (with https links to documents), provide part of it with reasons, refuse with reasons, or transfer. Replies that arrive by ordinary email or post can be recorded by an admin.
+- **Requester:** gets a private link, and can say whether the answer is complete. If it isn't, or the office refused or stayed silent, the page shows the last date to ask the Commission for a review.
+- **Who requests are made by:** the Act gives the right to citizens (s.4), so requests are sent in the name of one named Kenyan citizen. Set it with `REQUESTS_REQUESTER_NAME`. Until it is set, approved requests wait in the outbox. Demo mode never sends requests.
+- **Figures per office:** requests sent, answered, on time, refused, no answer in time, and still waiting.
+- **Limits:** 3 new requests per 15 minutes per connection.
+
+## Real data (Nakuru pilot)
+
+`real-data.mjs` loads sourced Nakuru records on start-up, in both demo and live mode. Each record is added only if missing, so admin corrections are kept. Every figure was read from the linked official document on 26 Nov 2026, and nothing is estimated.
+
+- **County development budget, FY 2024/25:** sources are Nakuru County Treasury's Q4 Budget Progress Review Report and the Mwananchi Guide 2024/25.
+  - KSh 9,310,143,003 allocated (revised); KSh 3,616,293,400 spent (39%).
+  - Seven official facts, each with its page: the whole budget, whole spending (65%), own-source revenue, project status counts, and the departments that spent least.
+  - Ten items: the Njoro industrial park with its reported spending, and nine named allocations whose payments the county has not yet reported. These show "Not reported", not zero.
+- **NG-CDF FY 2024/25:** the approved allocation for all 11 Nakuru constituencies, from the NG-CDF Board's records as published by Mzalendo. Released and spent amounts are not published, so the site says "Not published yet".
+- **Leaders:** Governor Susan Kihika (county website), Senator, Woman Representative and the 11 MPs. The MPs, Senator and Woman Representative come from Parliament's member lists, read with the project's own parser; each links to the official profile.
+- **Office contact:** the county's only published address, info@nakuru.go.ke (from its contact page). It starts **switched off** under Office contacts, so nothing is emailed until you switch it on.
+- **Sample data:** `/admin` → Data → "Show sample (demo) data on the public site" hides every DEMO record from public pages, so only real records show. Resident scores are not affected.
+
+## Your data (data explorer)
+
+`/admin` → **Data** lets you pick any of 10 datasets: scores, problem reports, requests, project checks, budgets, budget items, national projects, office contacts, leaders, and the activity log. You can filter by any category, search, set dates, count by any column, and download CSV or JSON. Downloads never contain voter identities, reporter keys, exact locations, reply links or private text, and each one is logged. See [DATA.md](DATA.md) for where everything is stored.
+
+## Report a problem
+
+Adapted from mySociety's FixMyStreet. `/problems` (the "Problems" menu link) lets residents report a pothole, broken streetlight, dry tap, garbage, a dispensary or market problem, an ECDE centre, or a school building. Ask Kiongozi links there when a question is about one of these.
+
+- **Report:** the resident chooses the type, county → constituency → ward, says exactly where, and describes it. A photo and the problem's location (rounded to about 100 m) are optional. No account is needed. The resident gets a **private link** to follow the report and confirm the fix.
+- **Review:** `/admin` → **Reports** → Problem reports. The reviewer removes names of private people, blurs faces and number plates (the same tool as project checks), checks which office it goes to, and publishes. Rejected reports, and their photos, are never public.
+- **Routing:** county departments handle roads, streetlights, water, waste, health, markets and ECDE; the constituency's NG-CDF office handles school buildings. An office can take "Something else" as a fallback. Only offices in **Office contacts** receive reports. Each needs an official email address and an https link to the page that publishes it. A report with no verified office is published but waits, and those days don't count against anyone.
+- **Daily email:** from 07:00 East Africa Time, each office gets one email listing its new reports. It includes the place, description, a map link, the photo, the public page and the office's private **reply link**. **Prepare emails now** builds them immediately.
+- **Without an email service** (and always in demo mode), emails wait in the outbox. Copy one, send it from your own email, then press **I sent this myself**. To send automatically, set `MAIL_PROVIDER` (`brevo` or `postmark`), `MAIL_API_KEY`, `MAIL_FROM` (an address on your domain, verified with the provider) and `PUBLIC_BASE_URL` (the site's https address).
+- **Office replies:** through the reply link, with no account: "We have seen this", "Work has started", "Fixed" (a note is required), or "Not our office" (they say which office; the report is re-routed and its clock resets). Make a new reply link from Office contacts if one leaks. The page removes the link from the address bar.
+- **Residents confirm fixes:** when an office says "Fixed", anyone can answer "Yes, it's fixed" or "No, still broken", with an optional photo (reviewed before it's shown). A dispute reopens the report and the clock keeps running. A fix nobody disputes within 14 days counts as fixed.
+- **Days to fix** counts from the day the office was actually emailed, not from the day of the report, and only for fixes residents accepted. The median is shown once an office has 3 fixes. The table on `/problems` also shows reports with no reply after 7 days. The Governor's and MP's scorecards show the same figures for their offices, separately from residents' scores.
+- **Privacy:** the public never sees who reported a problem or its exact location; the office and reviewer see the rounded location. Photos are cleaned of camera data. Limits: 4 reports and 10 fix answers per 15 minutes per connection.
+- **Demo:** a Nakuru pilot with 4 offices (addresses end in `.invalid`, so nothing can be delivered) and 7 reports in different states.
+- **Code:** `problems.mjs` (rules, email), `problems.js` / `problems.html` (public), `office.js` / `office.html` (office replies), `admin-problems.js` (review, contacts, outbox), tests in `test/problems.test.mjs`.
+
+## Residents verify projects
+
+Adapted from BudgIT's Tracka (Nigeria). Every county/NG-CDF budget item and every national project on `/money` has a **Verify this project** button. A resident says what they saw (built and in use · built, not in use · work going on · started, no work going on · could not find it), adds a photo they took, and can add a note and their location. No account or ID is needed.
+
+- **Photos:** the page resizes the photo before uploading, so the original file, and the GPS data it may carry, never leaves the phone. The server re-encodes it as WebP, which strips any camera data that is left. Photos need the optional `sharp` package; without it, the button says checks aren't switched on.
+- **Review:** nothing is public until a person reviews it on `/admin` → Money → **Resident project checks**. The reviewer drags boxes over faces, children, number plates and house numbers and presses **Blur marked areas**. Each area is reduced to a few blurred blocks and the unblurred original is deleted. **Publish** stays disabled until the reviewer confirms that nothing recognisable remains. A rejected check's photo is deleted. A published check can be withdrawn later.
+- **Privacy:** a location is rounded to about 100 m, shown only to the reviewer, and deleted once the check is decided. Who sent a check is stored only as a keyed hash, used to tell different residents apart and to allow one check per project per resident every 30 days. Checks from a verified voter are tagged “Verified resident”.
+- **Fair findings:** “Could not find it” is shown as a finding only after two different residents report it. Until then the item reads “needs 1 more check”. Each item shows the most-reported observation, the count of each, and the photos.
+- **Limits:** 5 checks per 15 minutes per IP address, and photos of at most about 3 MB after resizing.
+- **Code:** `checks.mjs` (rules, photo cleaning and blurring), `checks.js` (Money page), `admin-checks.js` (review), tests in `test/checks.test.mjs`. Demo mode seeds five labelled demo checks with placeholder pictures.
+
 ## Admin accounts
 
 **Real deployment (`npm start`):** the first start prints a one-time link (`/setup?token=...`). Open it, enter your email and a password that meets the rules (12+ characters, at least 3 of lower/upper/digit/symbol, not common, not containing your email name), and confirm it. The link stops working once an admin exists.

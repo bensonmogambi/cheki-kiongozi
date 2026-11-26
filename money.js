@@ -4,11 +4,11 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const ksh = n => n >= 1e9 ? `KSh ${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)}B` : n >= 1e6 ? `KSh ${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)}M` : `KSh ${Math.round(n).toLocaleString()}`;
+  const ksh = n => n == null ? 'Not published yet' : n >= 1e9 ? `KSh ${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)}B` : n >= 1e6 ? `KSh ${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)}M` : `KSh ${Math.round(n).toLocaleString()}`;
   const name = s => String(s || '').replace(/^DEMO ONLY — /, '');
   const STATUS = {
     completed:['good', '✓'], delivered:['good', '✓'], ongoing:['info', '•'],
-    stalled:['serious', '!'], not_started:['warning', '▲'], paid_not_delivered:['serious', '!']
+    stalled:['serious', '!'], not_started:['warning', '▲'], paid_not_delivered:['serious', '!'], unreported:['info', '?']
   };
   const params = new URLSearchParams(location.search);
   let budgets = [];
@@ -20,6 +20,7 @@
 
   function bar(b) {
     const wrap = el('div', 'money-bar'); wrap.setAttribute('role', 'img');
+    if (b.spent == null) { wrap.classList.add('is-unknown'); wrap.setAttribute('aria-label', `${ksh(b.allocated)} allocated; spending not published yet`); const s = el('i', 'seg-unknown'); s.style.width = '100%'; s.title = 'Spending not published yet'; wrap.append(s); return wrap; }
     wrap.setAttribute('aria-label', `${ksh(b.traced)} traced, ${ksh(b.untraced)} spent but not yet traced, ${ksh(b.unspent)} not spent, of ${ksh(b.allocated)} allocated`);
     const seg = (cls, v, label) => { if (!v) return; const s = el('i', cls); s.style.width = `${(v / b.allocated) * 100}%`; s.title = `${label}: ${ksh(v)}`; wrap.append(s); };
     seg('seg-traced', b.traced, 'Traced'); seg('seg-untraced', b.untraced, 'Spent, not yet traced'); seg('seg-unspent', b.unspent, 'Not spent');
@@ -31,18 +32,21 @@
     const a = el('article', 'budget-card'); a.id = `b-${b.id}`;
     const head = el('div', 'budget-head');
     const who = el('div');
-    who.append(el('span', 'board-office', `${b.level === 'ng-cdf' ? 'NG-CDF' : 'County budget'} · ${b.area} · FY ${b.fy}`), el('h3', '', name(b.name)), el('span', 'board-meta', `${b.office}: ${name(b.leader)}${b.demo ? ' · demo' : ''}`));
+    who.append(el('span', 'board-office', `${b.level === 'ng-cdf' ? 'NG-CDF' : 'County budget'} · ${b.area} · FY ${b.fy}`), el('h3', '', name(b.name)), el('span', 'board-meta', `${b.office}: ${name(b.leader) || 'not listed'}${b.demo ? ' · demo' : ''}`));
+    if (b.real) { const src = el('a', 'real-badge', 'Official source ↗'); src.href = b.source?.url || '#'; src.target = '_blank'; src.rel = 'noopener noreferrer'; src.title = `${b.source?.label || ''}${b.source?.locator ? ` · ${b.source.locator}` : ''}`; who.append(src); }
     const chips = el('div', 'budget-chips');
     if (b.flaggedCount) { const c = el('span', 'sig sig-serious'); c.append(el('i', '', '!'), document.createTextNode(`${b.flaggedCount} item${b.flaggedCount === 1 ? '' : 's'} flagged`)); chips.append(c); }
     if (b.questions) chips.append(el('span', 'tag', `${b.questions} question${b.questions === 1 ? '' : 's'} asked`));
     head.append(who, chips);
     const figs = el('div', 'budget-figs');
-    figs.append(figure('Allocated', ksh(b.allocated)), figure('Spent', `${ksh(b.spent)} · ${b.absorption}%`), figure('Traced', ksh(b.traced)), figure('Not yet traced', ksh(b.untraced), 'is-alert'), figure('Not spent', ksh(b.unspent)));
+    if (b.spent == null) figs.append(figure('Allocated', ksh(b.allocated)), figure('Released', ksh(b.released)), figure('Spent', ksh(null)));
+    else figs.append(figure('Allocated', ksh(b.allocated)), figure('Spent', `${ksh(b.spent)} · ${b.absorption}%`), figure('Traced', ksh(b.traced)), figure('Not yet traced', ksh(b.untraced), 'is-alert'), figure('Not spent', ksh(b.unspent)));
     const actions = el('div', 'budget-actions');
     const open = el('button', 'btn small', 'Open money trail'); open.type = 'button';
     const ask = el('button', 'btn secondary small', 'Ask where it went'); ask.type = 'button';
-    ask.addEventListener('click', () => openAsk(b, { id:'untraced', title:'Spending not yet traced', paid:b.untraced }));
-    actions.append(open, ask);
+    ask.addEventListener('click', () => openAsk(b, b.spent == null ? { id:'general', title:'How this money was spent', paid:b.allocated } : { id:'untraced', title:'Spending not yet traced', paid:b.untraced }));
+    const docs = el('a', 'btn secondary small', 'Request the documents'); docs.href = `requests.html?new&budgetId=${encodeURIComponent(b.id)}`;
+    actions.append(open, ask, docs);
     const body = el('div', 'budget-body'); body.hidden = true;
     open.addEventListener('click', async () => {
       if (body.hidden && !body.dataset.loaded) await loadDetail(b, body);
@@ -56,6 +60,15 @@
     body.replaceChildren(el('p', 'subtle', 'Loading…'));
     let d; try { d = await (await fetch(`/api/budgets/${encodeURIComponent(b.id)}`)).json(); } catch { body.replaceChildren(el('p', 'subtle', 'Could not load this budget.')); return; }
     body.dataset.loaded = '1'; body.replaceChildren();
+    if (d.facts?.length) {
+      const fx = el('dl', 'budget-facts');
+      for (const f of d.facts) {
+        const dd = el('dd', '', f.value != null ? `KSh ${Number(f.value).toLocaleString()}` : f.text || '');
+        if (f.url) { const l = el('a', 'fact-src', ` ${f.locator || 'Source'} ↗`); l.href = f.url; l.target = '_blank'; l.rel = 'noopener noreferrer'; dd.append(l); } else if (f.locator) dd.append(el('small', '', ` ${f.locator}`));
+        fx.append(el('dt', '', f.label), dd);
+      }
+      body.append(fx);
+    }
     // Gaps first: the part residents most want explained.
     const gaps = el('div', 'gap-grid');
     const gap = (title, amount, text, target, count) => {
@@ -67,7 +80,7 @@
       g.append(row); return g;
     };
     if (d.untraced) gaps.append(gap('Spent, not yet traced', d.untraced, 'Paid out, but not matched to any published project or purchase.', { id:'untraced', title:'Spending not yet traced', paid:d.untraced }, d.untracedQuestions));
-    if (d.unspent) gaps.append(gap('Not spent', d.unspent, `${ksh(d.notReleased)} was never released by Treasury.`, { id:'unspent', title:'Money not spent', paid:d.unspent }, d.unspentQuestions));
+    if (d.unspent) gaps.append(gap('Not spent', d.unspent, d.notReleased == null ? 'How much was released has not been published for this budget.' : `${ksh(d.notReleased)} was never released by Treasury.`, { id:'unspent', title:'Money not spent', paid:d.unspent }, d.unspentQuestions));
     body.append(gaps);
 
     const table = el('table', 'data-table'); const thead = el('thead'); const hr = el('tr');
@@ -76,13 +89,15 @@
     for (const i of d.items) {
       const tr = el('tr', i.flagged ? 'is-flagged' : '');
       const t = el('td'); t.append(el('b', '', i.title), el('small', '', ` ${i.kind === 'purchase' ? 'Purchase' : 'Project'}${i.note ? ` · ${i.note}` : ''}`));
+      if (window.CKCheck) t.append(window.CKCheck.widget({ budgetId: d.id, itemId: i.id, title: i.title, place: [d.area, d.county].filter((v, k, a) => v && a.indexOf(v) === k).join(', ') }));
       const [cls, icon] = STATUS[i.status] || ['info', '•'];
       const st = el('td'); const chip = el('span', `sig sig-${cls}`); chip.append(el('i', '', icon), document.createTextNode(i.statusLabel)); st.append(chip);
       const act = el('td', 'num'); const btn = el('button', 'link-btn', i.questions ? `Ask (${i.questions})` : 'Ask'); btn.type = 'button';
       btn.addEventListener('click', () => openAsk(d, i)); act.append(btn);
-      tr.append(t, el('td', 'num', ksh(i.amount)), el('td', 'num', ksh(i.paid)), st, act); tbody.append(tr);
+      tr.append(t, el('td', 'num', i.amount == null ? '–' : ksh(i.amount)), el('td', 'num', i.paid == null ? 'Not reported' : ksh(i.paid)), st, act); tbody.append(tr);
     }
     table.append(thead, tbody);
+    if (!d.items.length) { const tr = el('tr'); const td = el('td', 'subtle', 'No list of projects or purchases has been published for this money yet. Ask for it: use “Request the documents”.'); td.colSpan = 5; tr.append(td); tbody.append(tr); }
     const scroll = el('div', 'table-scroll'); scroll.append(table); body.append(scroll);
     if (d.answers?.length) {
       const ans = el('div', 'answers'); ans.append(el('h4', '', 'Replies from the office'));

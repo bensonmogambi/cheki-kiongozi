@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head><script>try{if(localStorage.getItem("ck-low-data")=="1")document.documentElement.classList.add("low-data")}catch(e){}</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0a0a0b">
+  <title>Office replies · Cheki Kiongozi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;family=Sora:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="pages.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="polish.css"><link rel="stylesheet" href="cards.css">
+</head>
+<body>
+  <header class="page-top">
+    <a class="page-brand" href="index.html"><span class="page-brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="28" cy="28" r="15" fill="none" stroke="#38bdf8" stroke-width="6"/><path d="M39.5 39.5 50 50" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/><path d="m21 28.5 5 5 9.5-10" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Cheki<small>Kiongozi</small></span></a>
+  </header>
+  <main class="wrap money-wrap">
+    <div class="kicker">FOR THE OFFICE RESPONSIBLE</div>
+    <h1 class="page-title" id="offName">Resident reports</h1>
+    <p class="page-intro">Residents reported these problems. Each was checked by a person before publishing. Your replies are public and appear next to each report.</p>
+    <div class="sample-note"><strong>Keep this link within your office.</strong> Anyone who has it can reply for the office. If it has been shared too widely, ask Cheki Kiongozi for a new one.</div>
+    <section class="kpis" id="offStats" aria-label="Your figures" hidden></section>
+    <h2 class="section-title prob-list-title">Problems residents reported</h2>
+    <div id="offList" class="prob-list" aria-live="polite"><p class="subtle">Loading…</p></div>
+    <section id="offReqBox" hidden>
+      <h2 class="section-title prob-list-title">Requests for information</h2>
+      <p class="subtle">Made under the <a id="offActLink" target="_blank" rel="noopener noreferrer" href="https://new.kenyalaw.org/akn/ke/act/2016/31/eng@2022-12-31">Access to Information Act, 2016 ↗</a>. A decision is due within 21 days of receipt (s.9(1)), or 48 hours where life or liberty is concerned (s.9(2)). You can extend once by up to 14 days (s.9(3)) or transfer within 5 days (s.10). No decision in time counts as a refusal (s.9(6)).</p>
+      <div id="offReqs" class="prob-list" aria-live="polite"></div>
+    </section>
+    <p class="fine-print">How the figures work: days are counted from the day the report was emailed to you. When you mark a problem fixed, residents can confirm or dispute it. If nobody disputes it within <span id="offDays">14</span> days, it counts as fixed.</p>
+  </main>
+  <script src="office.js"></script>
+</body>
+</html>

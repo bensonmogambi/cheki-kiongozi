@@ -1,5 +1,5 @@
-const CACHE='cheki-public-shell-v20';
-const SHELL=['/pages.css','/theme.css','/home.css','/polish.css','/score.css','/score.js','/ask.js','/cards.css','/share-card.js','/leader.js','/board.js','/leader-face.js','/budget.js','/programs.js','/works.js','/program.js','/dashboard.js','/money.js','/assets/nairobi-skyline.jpg','/assets/maandamano.svg','/manifest.webmanifest','/assets/logo-mark.svg','/method.js'];
+const CACHE='cheki-public-shell-v25';
+const SHELL=['/pages.css','/theme.css','/home.css','/polish.css','/score.css','/score.js','/ask.js','/cards.css','/share-card.js','/leader.js','/board.js','/leader-face.js','/budget.js','/programs.js','/works.js','/program.js','/dashboard.js','/money.js','/checks.js','/problems.js','/requests.js','/assets/nairobi-skyline.jpg','/assets/maandamano.svg','/manifest.webmanifest','/assets/logo-mark.svg','/method.js'];
 self.addEventListener('install',event=>event.waitUntil(Promise.all([caches.open(CACHE).then(cache=>cache.addAll(SHELL)),self.skipWaiting()])));
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))),self.clients.claim()])));
 self.addEventListener('fetch',event=>{

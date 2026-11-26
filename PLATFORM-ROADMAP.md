@@ -35,18 +35,32 @@ These are ideas from civic tech in other countries that would work here, because
 - *Here:* add a "Verify this project" button to national budget projects and NG-CDF and county budget items on the Money page. Residents nearby upload a dated, geotagged photo with a status (exists / finished / stalled / not found). Faces are blurred, and every upload goes through the admin review queue before it is published.
 - *Why it matters:* it turns "the budget says it was built" into "residents confirm it was built". This is the cheapest version of the professional-verification work listed above.
 - *Needs:* photo moderation and storage, location-metadata handling, abuse limits, and the "two independent checks for 'Not found'" rule.
+- **Status (26 Nov 2026): built in the prototype.** It covers resident photo checks, reviewer face blurring, the two-resident rule for "Could not find it" and the privacy rules; see "Residents verify projects" in the README. Still open:
+  - sending each published check to the office responsible;
+  - legal review of the photo terms;
+  - testing with real residents on real projects.
 
 **2. Report a problem to the right office** (copied from FixMyStreet, mySociety, UK)
 - *How FixMyStreet works:* residents pin a problem on a map, such as a pothole or a broken streetlight. It goes straight to the authority responsible and stays public until it is marked fixed.
 - *Here:* Ask Kiongozi already works out which office is responsible, so add "Report it". The report goes to the county or constituency office, stays public, and records the office's reply and the date it was fixed.
 - *New measure:* "average days to fix" per office, shown on the leader scorecard. It is labelled as separate from the People's Grade.
 - *Needs:* a way to deliver reports to offices (verified contact channels), moderation, map pins at ward level, and a right of reply.
+- **Status (26 Nov 2026): built in the prototype, with Nakuru as the pilot.** It covers reports, review, routing to verified office contacts, one daily email per office (Brevo or Postmark, or sent by hand from the outbox), an office reply page, resident confirmation of fixes, and fair "days to fix" on scorecards; see "Report a problem" in the README. Still open:
+  - connecting an email service and verifying Nakuru's real office contacts;
+  - the courtesy letter to those offices;
+  - a map view, since reports are grouped by ward but not pinned on a map;
+  - WhatsApp updates for residents.
 
 **3. Public information requests** (copied from WhatDoTheyKnow, UK, built on the open-source Alaveteli platform)
 - *How WhatDoTheyKnow works:* citizens send freedom-of-information requests through the site. The request, the deadline and the reply, or the lack of one, are all published.
 - *Here:* the Access to Information Act, 2016 gives Kenyans this right. Requests for budget documents, project files and contracts become public records, and each office's response time becomes data.
 - *Why it matters:* it fills the gaps the Money pages keep hitting, such as "not yet traced" amounts and missing project files.
 - *Decide first:* run Alaveteli alongside this site, or build a small request log here. Requests also need legal review of the Act's deadlines and exemptions.
+- **Status (26 Nov 2026): built into the site rather than run on Alaveteli.** It reuses the office contacts, outbox and reply page, and follows the Act's deadlines, extension, transfer, deemed refusal and review rules; see the README. Still open:
+  - a named Kenyan citizen to make requests (`REQUESTS_REQUESTER_NAME`);
+  - legal review of the wording;
+  - published information-officer addresses for each office (Nakuru publishes only info@nakuru.go.ke);
+  - uploading PDFs: offices currently share links.
 
 ### Later, with partners
 

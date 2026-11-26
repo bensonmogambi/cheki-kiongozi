@@ -7,11 +7,13 @@
   const main = document.querySelector('main'); if (!main || !document.getElementById('reviewQueue')) return;
   const TABS = [
     { id: 'overview', label: 'Overview', sections: ['reviewQueue', 'methodSettings', 'publicResults'] },
-    { id: 'records', label: 'Records & data', sections: ['dataCollection', 'superData'] },
+    { id: 'records', label: 'Records', sections: ['dataCollection', 'superData'] },
     { id: 'leaders', label: 'Leaders', sections: ['dirSync'] },
-    { id: 'money', label: 'Money', sections: ['budgetEditor', 'moneyQuestions', 'budgetYearImport', 'nationalImport'] },
+    { id: 'money', label: 'Money', sections: ['projectChecks', 'budgetEditor', 'moneyQuestions', 'budgetYearImport', 'nationalImport'] },
+    { id: 'reports', label: 'Reports', sections: ['problemQueue', 'requestQueue', 'officeContacts', 'mailOutbox'] },
+    { id: 'data', label: 'Data', sections: ['dataExplorer'] },
     { id: 'works', label: 'What Works', sections: ['worksAdmin'] },
-    { id: 'accounts', label: 'Accounts & security', sections: ['adminAccounts'] }
+    { id: 'accounts', label: 'Accounts', sections: ['adminAccounts'] }
   ];
   // Name the sections that have no id yet.
   const strip = main.querySelector(':scope > section.metric-strip'); if (strip) strip.id ||= 'adminMetrics';
@@ -19,6 +21,13 @@
     if (s.id) continue;
     if (s.querySelector('#methodSettingsForm')) s.id = 'methodSettings';
     else if (s.classList.contains('full-row')) s.id = 'publicResults';
+  }
+  // Within each tab, show sections in the order listed above (review queues first).
+  for (const t of TABS) {
+    const els = t.sections.map(id => document.getElementById(id)).filter(s => s && s.parentElement === main);
+    if (els.length < 2) continue;
+    const first = els.reduce((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? b : a));
+    const marker = document.createComment('tab'); first.before(marker); marker.after(...els); marker.remove();
   }
   const tabOf = id => TABS.find(t => t.sections.includes(id));
   const sectionEls = [...main.querySelectorAll(':scope > section')].filter(s => s.id !== 'adminMetrics');

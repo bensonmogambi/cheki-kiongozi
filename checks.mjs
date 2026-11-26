@@ -167,8 +167,10 @@ export async function blurRegions(buf, boxes) {
   for (const b of normaliseBoxes(boxes)) {
     const left = Math.floor(b.x * width), top = Math.floor(b.y * height);
     const w = Math.max(2, Math.min(width - left, Math.ceil(b.w * width))), h = Math.max(2, Math.min(height - top, Math.ceil(b.h * height)));
-    const small = await s(buf).extract({ left, top, width: w, height: h }).resize(Math.max(2, Math.round(w / 24)), Math.max(2, Math.round(h / 24)), { fit: 'fill' }).toBuffer();
-    const block = await s(small).resize(w, h, { fit: 'fill', kernel: 'nearest' }).blur(Math.max(2, Math.min(w, h) / 30)).toBuffer();
+    // At most 8 blocks across, so a face cannot be recognised even by someone who knows the person.
+    const cols = Math.max(2, Math.min(8, Math.round(w / 16))), rows = Math.max(2, Math.min(8, Math.round(h / 16)));
+    const small = await s(buf).extract({ left, top, width: w, height: h }).resize(cols, rows, { fit: 'fill' }).toBuffer();
+    const block = await s(small).resize(w, h, { fit: 'fill', kernel: 'nearest' }).blur(Math.max(3, Math.min(w, h) / 12)).toBuffer();
     layers.push({ input: block, left, top });
   }
   if (!layers.length) return buf;

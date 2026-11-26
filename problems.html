@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head><script>try{if(localStorage.getItem("ck-low-data")=="1")document.documentElement.classList.add("low-data")}catch(e){}</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0a0b">
+  <title>Report a problem · Cheki Kiongozi</title>
+  <meta name="description" content="Report a pothole, broken streetlight, dry tap or leaking classroom. It goes to the office responsible, stays public until it is fixed, and residents confirm the fix.">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;family=Sora:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="pages.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="polish.css"><link rel="stylesheet" href="cards.css">
+</head>
+<body>
+  <header class="page-top">
+    <a class="page-brand" href="index.html"><span class="page-brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="28" cy="28" r="15" fill="none" stroke="#38bdf8" stroke-width="6"/><path d="M39.5 39.5 50 50" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/><path d="m21 28.5 5 5 9.5-10" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Cheki<small>Kiongozi</small></span></a>
+    <nav class="page-nav" aria-label="Main navigation"><a href="index.html">Home</a><a href="results.html">Leaders</a><a href="money.html">Money</a><a href="problems.html" class="active">Problems</a><a href="requests.html">Requests</a><a href="works.html">What Works</a><a href="insights.html">Insights</a><a href="vote.html">Score a leader</a></nav>
+  </header>
+
+  <main class="wrap money-wrap">
+    <div class="results-head prob-head">
+      <div>
+        <div class="kicker">REPORT A PROBLEM · TRACK THE FIX</div>
+        <h1 class="page-title">Report it. Watch it get fixed.</h1>
+        <p class="page-intro">A pothole, a dark street, a dry tap, a leaking classroom. Your report goes to the office responsible and stays public until residents confirm it’s fixed.</p>
+      </div>
+      <button type="button" class="btn" id="probReport">Report a problem</button>
+    </div>
+    <div id="probDemo" class="sample-note" hidden><strong>Demo mode:</strong> the offices and reports below are fictional sample data. Emails are never sent.</div>
+    <p class="sample-note" id="probPilot" hidden></p>
+
+    <section id="probDetail" class="prob-detail" hidden aria-live="polite"></section>
+
+    <div id="probListView">
+      <div class="ins-filters">
+        <label>County<select id="pCounty"><option value="">All counties</option></select></label>
+        <label>Constituency<select id="pConst" disabled><option value="">All</option></select></label>
+        <label>Ward<select id="pWard" disabled><option value="">All</option></select></label>
+        <label>Status<select id="pStatus"><option value="">All</option><option value="open">Not fixed yet</option><option value="fixed">Fixed</option></select></label>
+      </div>
+
+      <section class="panelbox prob-offices" aria-labelledby="probOffTitle">
+        <div class="panel-head"><div><span class="kicker">HOW FAST OFFICES FIX THINGS</span><h2 class="section-title" id="probOffTitle">Days to fix</h2></div></div>
+        <p class="subtle">Counted from the day the office was emailed. A fix counts once a resident confirms it, or nobody disputes it within <span data-confirm-days>14</span> days. Shown separately from residents’ scores.</p>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th>Office</th><th class="num">Sent</th><th class="num">Fixed</th><th class="num">Not fixed yet</th><th class="num">Median days to fix</th><th class="num">No reply after 7 days</th></tr></thead><tbody id="probOffRows"></tbody></table></div>
+      </section>
+
+      <h2 class="section-title prob-list-title" id="probListTitle">Reports</h2>
+      <div id="probList" class="prob-list" aria-live="polite"><p class="subtle">Loading reports…</p></div>
+      <p class="fine-print">Reports are checked by a person before they are published. They describe public services, never private people. A report is a request for a fix, not an accusation.</p>
+    </div>
+  </main>
+
+  <script src="problems.js"></script>
+  <script src="site-access.js"></script>
+</body>
+</html>

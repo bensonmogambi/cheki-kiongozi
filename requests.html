@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head><script>try{if(localStorage.getItem("ck-low-data")=="1")document.documentElement.classList.add("low-data")}catch(e){}</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0a0b">
+  <title>Ask for documents · Cheki Kiongozi</title>
+  <meta name="description" content="Ask a public office for budget documents, project files and contracts under the Access to Information Act, 2016. The request, its 21-day deadline and the reply are public.">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;family=Sora:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="pages.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="polish.css"><link rel="stylesheet" href="cards.css">
+</head>
+<body>
+  <header class="page-top">
+    <a class="page-brand" href="index.html"><span class="page-brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="28" cy="28" r="15" fill="none" stroke="#38bdf8" stroke-width="6"/><path d="M39.5 39.5 50 50" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/><path d="m21 28.5 5 5 9.5-10" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Cheki<small>Kiongozi</small></span></a>
+    <nav class="page-nav" aria-label="Main navigation"><a href="index.html">Home</a><a href="results.html">Leaders</a><a href="money.html">Money</a><a href="problems.html">Problems</a><a href="requests.html" class="active">Requests</a><a href="works.html">What Works</a><a href="insights.html">Insights</a><a href="vote.html">Score a leader</a></nav>
+  </header>
+
+  <main class="wrap money-wrap">
+    <div class="results-head prob-head">
+      <div>
+        <div class="kicker">ACCESS TO INFORMATION ACT, 2016 · YOUR RIGHT TO KNOW</div>
+        <h1 class="page-title">Ask for the documents.</h1>
+        <p class="page-intro">Budgets, payment records, project files, contracts. Every citizen has the right to them. The office has 21 days to decide, and its answer, or its silence, is public here.</p>
+      </div>
+      <button type="button" class="btn" id="reqNew">Make a request</button>
+    </div>
+    <div id="reqDemo" class="sample-note" hidden><strong>Demo mode:</strong> requests are never sent in demo mode.</div>
+
+    <section id="reqDetail" class="prob-detail" hidden aria-live="polite"></section>
+
+    <div id="reqListView">
+      <section class="panelbox req-law" aria-labelledby="reqLawTitle">
+        <h2 class="section-title" id="reqLawTitle">How it works</h2>
+        <ol class="req-steps">
+          <li><b>You ask.</b> In writing, in English or Kiswahili, saying exactly which records you want (s.8). No reason needed (s.4(2)). No fee to ask (s.12).</li>
+          <li><b>The office decides within 21 days</b> (s.9(1)), or within 48 hours if a person’s life or liberty depends on it (s.9(2)). It can extend once, by up to 14 days (s.9(3)), or send the request to the office that holds the information within 5 days (s.10).</li>
+          <li><b>No answer counts as a refusal</b> (s.9(6)). You can then ask the Commission on Administrative Justice to review it within 30 days (s.14).</li>
+        </ol>
+        <p class="fine-print">Section numbers refer to the <a id="reqActLink" href="https://new.kenyalaw.org/akn/ke/act/2016/31/eng@2022-12-31" target="_blank" rel="noopener noreferrer">Access to Information Act, 2016 (Cap. 7M) on Kenya Law ↗</a>. Reviews: <a href="https://www.ombudsman.go.ke/access-information-center" target="_blank" rel="noopener noreferrer">Commission on Administrative Justice, Access to Information Center ↗</a>.</p>
+      </section>
+
+      <section class="panelbox prob-offices" id="reqStatsBox" hidden aria-labelledby="reqStatsTitle">
+        <div class="panel-head"><div><span class="kicker">HOW OFFICES ANSWER</span><h2 class="section-title" id="reqStatsTitle">On time, late, or not at all</h2></div></div>
+        <div class="table-scroll"><table class="data-table"><thead><tr><th>Office</th><th class="num">Requests</th><th class="num">Answered</th><th class="num">On time</th><th class="num">Refused</th><th class="num">No answer in time</th><th class="num">Waiting</th></tr></thead><tbody id="reqStatsRows"></tbody></table></div>
+      </section>
+
+      <div class="ins-filters">
+        <label>Office<select id="rOffice"><option value="">All offices</option></select></label>
+        <label>Status<select id="rStatus"><option value="">All</option><option value="waiting">Waiting for the office</option><option value="overdue">No answer in time</option><option value="answered">Information provided</option><option value="partial">Partly provided</option><option value="refused">Refused</option></select></label>
+      </div>
+      <h2 class="section-title prob-list-title" id="reqListTitle">Requests</h2>
+      <div id="reqList" class="prob-list" aria-live="polite"><p class="subtle">Loading…</p></div>
+      <p class="fine-print">Requests are checked by a person before they are sent. They ask for public records, never for personal information about private people.</p>
+    </div>
+  </main>
+
+  <script src="requests.js"></script>
+  <script src="site-access.js"></script>
+</body>
+</html>

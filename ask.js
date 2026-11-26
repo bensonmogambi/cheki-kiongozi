@@ -64,6 +64,14 @@
       }
       bot.append(row);
     }
+    // A problem someone can report: offer to send it to the office responsible.
+    const REPORTABLE = [[/pothole|road|drainage|culvert|murram|tarmac/i, 'roads'], [/street ?light|dark (street|road)|lights? (are )?out/i, 'lights'], [/water|tap|borehole|sewage|sewer/i, 'water'], [/garbage|rubbish|waste|dump/i, 'waste'], [/dispensary|health cent|clinic|hospital|drugs|medicine/i, 'health'], [/market/i, 'market'], [/ecde|nursery/i, 'ecde'], [/classroom|school (building|roof)|leaking roof/i, 'school']];
+    const hit = REPORTABLE.find(([re]) => re.test(question));
+    if (hit) {
+      const row = el('div', 'ask-links');
+      const a = el('a', 'ask-link ask-report', 'Report this problem to the office →'); a.href = `problems.html?report&category=${hit[1]}`;
+      row.append(a); bot.append(row);
+    }
     if (data.links?.length) {
       const row = el('div', 'ask-links');
       for (const link of data.links.slice(0, 3)) { const a = el('a', 'ask-link', `${link.label} →`); a.href = link.href; row.append(a); }

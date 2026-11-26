@@ -57,7 +57,10 @@
     }
     a.append(au);
 
-    // 4. Ask + sources.
+    // 4. What residents found on the ground.
+    if (window.CKCheck) { const rc = el('div', 'nat-checks'); rc.append(el('span', 'nat-label', 'Residents on the ground'), window.CKCheck.widget({ budgetId: p.id, itemId: 'project', title: p.project.replace(/^DEMO — /, ''), place: (p.counties || []).join(', ') })); a.append(rc); }
+
+    // 5. Ask + sources.
     const foot = el('div', 'budget-actions');
     const ask = el('button', 'btn small', p.questions ? `Ask where it went · ${p.questions} asked` : 'Ask where it went'); ask.type = 'button';
     ask.addEventListener('click', () => window.CKAsk?.({ id: p.id, name: p.project.replace(/^DEMO — /, ''), office: p.accountable || p.ministry, leader: p.ministry },

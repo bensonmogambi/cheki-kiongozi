@@ -13,7 +13,7 @@
     'underfunded-need':{ label:'Under-funded need', icon:'▲', cls:'sig-warning' },
     'money-showing-results':{ label:'Money showing results', icon:'✓', cls:'sig-good' }
   };
-  const ksh = n => n >= 1e9 ? `KSh ${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `KSh ${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)}M` : `KSh ${Math.round(n).toLocaleString()}`;
+  const ksh = n => n == null ? 'Not published yet' : n >= 1e9 ? `KSh ${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `KSh ${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)}M` : `KSh ${Math.round(n).toLocaleString()}`;
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const same = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
 
@@ -123,8 +123,22 @@
       const barEl = $('budgetBar');
       for (const [cls, v] of [['seg-traced', budget.traced], ['seg-untraced', budget.untraced], ['seg-unspent', budget.unspent]]) { if (!v) continue; const s = el('i', cls); s.style.width = `${v / budget.allocated * 100}%`; barEl.append(s); }
       const fig = (label, value, cls) => { const d = el('div', `fig ${cls || ''}`); d.append(el('span', '', label), el('b', '', value)); return d; };
-      $('budgetFigs').append(fig('Allocated', ksh(budget.allocated)), fig('Spent', `${ksh(budget.spent)} · ${budget.absorption}%`), fig('Traced', ksh(budget.traced)), fig('Not yet traced', ksh(budget.untraced), 'is-alert'), fig('Not spent', ksh(budget.unspent)));
+      if (budget.spent == null) $('budgetFigs').append(fig('Allocated', ksh(budget.allocated)), fig('Spent', ksh(null)));
+      else $('budgetFigs').append(fig('Allocated', ksh(budget.allocated)), fig('Spent', `${ksh(budget.spent)} · ${budget.absorption}%`), fig('Traced', ksh(budget.traced)), fig('Not yet traced', ksh(budget.untraced), 'is-alert'), fig('Not spent', ksh(budget.unspent)));
       $('budgetNote').textContent = `${budget.name.replace(/^DEMO ONLY — /, '')} · FY ${budget.fy}${budget.flaggedCount ? ` · ${budget.flaggedCount} item${budget.flaggedCount === 1 ? '' : 's'} stalled or not delivered` : ''}${budget.questions ? ` · ${budget.questions} residents asked where money went` : ''}`;
+    }
+  } catch {}
+
+  // Problems residents reported to this leader's offices (Governor: county departments; MP: NG-CDF office).
+  if (['Governor', 'MP'].includes(L.office)) try {
+    const pr = await (await fetch(`/api/problems/leader?office=${encodeURIComponent(L.office)}&county=${encodeURIComponent(L.county)}&area=${encodeURIComponent(L.area)}`)).json();
+    if (pr.offices?.length) {
+      $('problemPanel').hidden = false;
+      $('problemLink').href = `problems.html?county=${encodeURIComponent(L.county)}`;
+      const fig = (label, value, cls) => { const d = el('div', `fig ${cls || ''}`); d.append(el('span', '', label), el('b', '', value)); return d; };
+      $('problemFigs').append(fig('Sent to the office', String(pr.told)), fig('Fixed', String(pr.fixed)), fig('Not fixed yet', String(pr.open)),
+        fig('Median days to fix', pr.medianDaysToFix != null ? `${pr.medianDaysToFix}` : `Needs ${pr.minFixed} fixes`), fig('No reply after 7 days', String(pr.unanswered), pr.unanswered ? 'is-alert' : ''));
+      $('problemNote').textContent = `${L.office === 'MP' ? 'NG-CDF office' : 'County departments'}: ${pr.offices.map(o => o.name.replace(/^DEMO — /, '')).join(', ')}. Days are counted from when the office was emailed, and a fix counts once residents confirm it. This is separate from residents’ scores.`;
     }
   } catch {}
 

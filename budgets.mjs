@@ -6,7 +6,7 @@
 const sum = list => list.reduce((a, b) => a + (Number(b) || 0), 0);
 export const ITEM_STATUS = {
   completed: 'Completed', ongoing: 'Ongoing', stalled: 'Stalled', not_started: 'Not started',
-  paid_not_delivered: 'Paid, not delivered', delivered: 'Delivered'
+  paid_not_delivered: 'Paid, not delivered', delivered: 'Delivered', unreported: 'Progress not yet reported'
 };
 const FLAGGED = new Set(['stalled', 'not_started', 'paid_not_delivered']);
 
@@ -14,16 +14,19 @@ const FLAGGED = new Set(['stalled', 'not_started', 'paid_not_delivered']);
 export function summarise(budget, questions = []) {
   const items = budget.items || [];
   const traced = sum(items.map(i => i.paid));
-  const spent = Number(budget.spent) || 0, allocated = Number(budget.allocated) || 0, released = Number(budget.released) || 0;
-  const untraced = Math.max(0, spent - traced);
-  const unspent = Math.max(0, allocated - spent);
+  // A figure the source has not published stays null ("not published yet"), never 0.
+  const known = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  const allocated = Number(budget.allocated) || 0;
+  const spent = known(budget.spent) ? Number(budget.spent) : null, released = known(budget.released) ? Number(budget.released) : null;
+  const untraced = spent == null ? null : Math.max(0, spent - traced);
+  const unspent = spent == null ? null : Math.max(0, allocated - spent);
   const flaggedItems = items.filter(i => FLAGGED.has(i.status));
   const qs = questions.filter(q => q.budgetId === budget.id);
   return {
     id:budget.id, fy:budget.fy, level:budget.level, office:budget.office, leader:budget.leader, county:budget.county, area:budget.area,
-    name:budget.name, fundName:budget.fundName, source:budget.source, demo:Boolean(budget.demo),
-    allocated, released, spent, traced, untraced, unspent, notReleased:Math.max(0, allocated - released),
-    absorption:allocated ? Math.round(spent / allocated * 100) : 0,
+    name:budget.name, fundName:budget.fundName, source:budget.source, demo:Boolean(budget.demo), real:Boolean(budget.real), facts:budget.facts || [], checkedOn:budget.checkedOn || null,
+    allocated, released, spent, traced, untraced, unspent, notReleased:released == null ? null : Math.max(0, allocated - released),
+    absorption:allocated && spent != null ? Math.round(spent / allocated * 100) : null,
     flaggedCount:flaggedItems.length, flaggedPaid:sum(flaggedItems.map(i => i.paid)),
     itemCount:items.length, questions:qs.length
   };
