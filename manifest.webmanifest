@@ -5,7 +5,15 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f4f6f1",
-  "theme_color": "#214d3a",
-  "lang": "en-KE"
+  "background_color": "#ffffff",
+  "theme_color": "#0a0a0b",
+  "lang": "en-KE",
+  "icons": [
+    {
+      "src": "/assets/logo-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }

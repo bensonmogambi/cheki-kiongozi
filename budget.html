@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head><script>try{if(localStorage.getItem("ck-low-data")=="1")document.documentElement.classList.add("low-data")}catch(e){}</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0a0b">
+  <title>National budget · Cheki Kiongozi</title>
+  <meta name="description" content="The whole national budget: approved, released, spent and delivered, budget speech promises, sectors, money moved mid-year and audit findings.">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;family=Sora:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="pages.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="polish.css"><link rel="stylesheet" href="cards.css">
+</head>
+<body>
+  <header class="page-top">
+    <a class="page-brand" href="index.html"><span class="page-brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="28" cy="28" r="15" fill="none" stroke="#38bdf8" stroke-width="6"/><path d="M39.5 39.5 50 50" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/><path d="m21 28.5 5 5 9.5-10" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Cheki<small>Kiongozi</small></span></a>
+    <nav class="page-nav" aria-label="Main navigation"><a href="index.html">Home</a><a href="results.html">Leaders</a><a href="money.html" class="active">Money</a><a href="works.html">What Works</a><a href="insights.html">Insights</a><a href="vote.html">Score a leader</a></nav>
+  </header>
+
+  <main class="wrap money-wrap">
+    <div class="results-head">
+      <div>
+        <div class="kicker">MONEY TRAIL · NATIONAL BUDGET</div>
+        <h1 class="page-title">The whole national budget.</h1>
+        <p class="page-intro">Approved, released, spent and delivered. Every figure links to the report it came from.</p>
+      </div>
+      <label class="nat-filter bud-fy">Financial year <select id="budFy"></select></label>
+    </div>
+    <div id="budDemo" class="sample-note" hidden><strong>Demo mode:</strong> every figure on this page is fictional sample data, not the real budget.</div>
+    <nav class="bud-jump" aria-label="Sections"><a href="#bigPicture">Big picture</a><a href="#promises">Speech promises</a><a href="#sectors">Sectors</a><a href="#moved">Money moved</a><a href="#audit">Audit</a><a href="#trend">Year on year</a></nav>
+
+    <section class="bud-section" id="bigPicture" aria-labelledby="bpTitle">
+      <h2 class="section-title" id="bpTitle">1 · The big picture</h2>
+      <div class="kpis" id="budKpis"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+      <div class="bud-split-wrap"><h3 class="bud-h">Where the money went</h3><div id="budSplit"></div></div>
+      <div id="budRevenue"></div>
+      <p class="bud-src" id="budSources"></p>
+    </section>
+
+    <section class="bud-section" id="promises" aria-labelledby="prTitle">
+      <h2 class="section-title" id="prTitle">2 · Budget speech promises</h2>
+      <p class="subtle">Each headline from the budget speech: promised → released → spent → delivered?</p>
+      <div class="bud-promise-counts" id="budPromiseCounts"></div>
+      <div class="bud-promises" id="budPromises"></div>
+    </section>
+
+    <section class="bud-section" id="sectors" aria-labelledby="seTitle">
+      <h2 class="section-title" id="seTitle">3 · Sector by sector</h2>
+      <p class="subtle">Allocation, spending and targets met, with the ministry and Cabinet Secretary responsible. Open a sector to see its projects.</p>
+      <div class="table-scroll"><table class="data-table bud-sectors"><thead><tr><th>Sector</th><th>Responsible</th><th class="num">Allocated</th><th class="num">Spent</th><th class="num">Targets met</th><th></th></tr></thead><tbody id="budSectors"></tbody></table></div>
+    </section>
+
+    <section class="bud-section" id="moved" aria-labelledby="mvTitle">
+      <h2 class="section-title" id="mvTitle">4 · Money moved mid-year</h2>
+      <p class="subtle">What supplementary budgets cut or added, and from where to where. This often says more than the original budget.</p>
+      <div class="bud-moved" id="budMoved"></div>
+    </section>
+
+    <section class="bud-section" id="audit" aria-labelledby="auTitle">
+      <h2 class="section-title" id="auTitle">5 · What the Auditor-General flagged</h2>
+      <p class="subtle">Per ministry, in the auditor’s own categories, and what Parliament’s Public Accounts Committee did about it.</p>
+      <div class="bud-audit" id="budAudit"></div>
+      <p class="fine-print">Unsupported, irregular or unaccounted-for spending is a question for the ministry, not proof of theft.</p>
+    </section>
+
+    <section class="bud-section" id="trend" aria-labelledby="trTitle">
+      <h2 class="section-title" id="trTitle">6 · Year on year</h2>
+      <p class="subtle" id="budTrendLead">How each year’s spending was split.</p>
+      <div id="budTrend"></div>
+      <details class="ds-more"><summary>Show as a table</summary><div class="table-scroll" id="budTrendTable"></div></details>
+    </section>
+
+    <p class="fine-print">Projects behind each sector are on the <a href="money.html#natTitle">Money page</a>. County budgets and NG-CDF are there too.</p>
+  </main>
+
+  <script src="budget.js"></script>
+  <script src="site-access.js"></script>
+</body>
+</html>

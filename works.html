@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head><script>try{if(localStorage.getItem("ck-low-data")=="1")document.documentElement.classList.add("low-data")}catch(e){}</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0a0b">
+  <title>What Works · Cheki Kiongozi</title>
+  <meta name="description" content="Programs that work, from Kenyan counties and other countries: why they work, who runs them, the evidence, and which counties could consider them.">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;family=Sora:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="pages.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="polish.css"><link rel="stylesheet" href="cards.css">
+</head>
+<body>
+  <header class="page-top">
+    <a class="page-brand" href="index.html"><span class="page-brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="28" cy="28" r="15" fill="none" stroke="#38bdf8" stroke-width="6"/><path d="M39.5 39.5 50 50" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/><path d="m21 28.5 5 5 9.5-10" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Cheki<small>Kiongozi</small></span></a>
+    <nav class="page-nav" aria-label="Main navigation"><a href="index.html">Home</a><a href="results.html">Leaders</a><a href="money.html">Money</a><a href="works.html" class="active">What Works</a><a href="insights.html">Insights</a><a href="vote.html">Score a leader</a></nav>
+  </header>
+
+  <main class="wrap">
+    <div class="results-head">
+      <div>
+        <div class="kicker">WHAT WORKS · KENYA AND BEYOND</div>
+        <h1 class="page-title">Programs with proof.</h1>
+        <p class="page-intro">Why they work, who runs them, what they cost, and which counties could consider them.</p>
+      </div>
+    </div>
+    <div id="worksDemo" class="sample-note" hidden><strong>Demo mode:</strong> these programs, places and figures are fictional sample data.</div>
+    <p class="sample-note" id="worksCampaign" hidden>Election campaign period: leader names are hidden on program pages until it ends.</p>
+
+    <details class="works-criteria"><summary>How a program gets listed as <b>Working</b></summary>
+      <ul id="worksCriteria"></ul>
+      <p class="subtle">Programs that don’t meet every test are listed as <b>Promising</b>. Every claim shows its evidence label. The same standard applies to every county, party and leader.</p>
+    </details>
+
+    <div class="works-filters" role="search">
+      <label>Search<input id="wQ" type="search" placeholder="Program name" autocomplete="off"></label>
+      <label>Sector<select id="wSector"><option value="">All sectors</option></select></label>
+      <label>Where<select id="wPlace"><option value="">Kenya and international</option><option value="kenya">Kenya only</option><option value="intl">International only</option></select></label>
+      <label>County<select id="wCounty"><option value="">Any county</option></select></label>
+      <label>Status<select id="wStatus"><option value="">Any status</option></select></label>
+      <label>Evidence<select id="wEvidence"><option value="">Any evidence</option></select></label>
+    </div>
+
+    <section aria-labelledby="wWorkingTitle">
+      <h2 class="section-title" id="wWorkingTitle">Working <span class="tag" id="wWorkingCount"></span></h2>
+      <div class="prog-grid works-grid" id="wWorking"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+    </section>
+    <section aria-labelledby="wPromTitle" class="works-sec">
+      <h2 class="section-title" id="wPromTitle">Promising <span class="tag" id="wPromCount"></span></h2>
+      <p class="subtle">Not enough evidence yet: too few years of results, no comparison, or an unresolved audit finding.</p>
+      <div class="prog-grid works-grid" id="wPromising"></div>
+    </section>
+    <section aria-labelledby="wStallTitle" class="works-sec works-stalled">
+      <h2 class="section-title" id="wStallTitle">Stalled or failing <span class="tag" id="wStallCount"></span></h2>
+      <p class="subtle">Held to the same evidence standard, so the picture stays balanced. Lessons are listed on each program page.</p>
+      <div class="prog-grid works-grid" id="wStalled"></div>
+    </section>
+
+    <section class="panelbox works-suggest" aria-labelledby="sugTitle">
+      <h2 class="section-title" id="sugTitle">Suggest a program</h2>
+      <p class="subtle">Know a program that works, in Kenya or elsewhere? Share it with a link to an official report or evaluation. A person checks the evidence before anything is published.</p>
+      <form id="sugForm" class="works-sug-form" novalidate>
+        <label>Program name<input name="name" required maxlength="160"></label>
+        <label>Where it runs<input name="place" required maxlength="120" placeholder="County, or country"></label>
+        <label class="wide">Link to an official report or evaluation<input name="sourceUrl" type="url" required maxlength="500" placeholder="https://"></label>
+        <label class="wide">Anything else (optional)<textarea name="note" rows="2" maxlength="500"></textarea></label>
+        <div class="wide be-actions"><button class="btn">Send suggestion</button><p class="auth-message" id="sugMsg" role="status"></p></div>
+      </form>
+    </section>
+  </main>
+
+  <script src="programs.js"></script>
+  <script src="works.js"></script>
+  <script src="site-access.js"></script>
+</body>
+</html>

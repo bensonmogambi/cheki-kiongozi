@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><script>try{if(localStorage.getItem("ck-low-data")=="1")document.documentElement.classList.add("low-data")}catch(e){}</script>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0a0b"><title>Project record · Cheki Kiongozi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Sora:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml"><link rel="stylesheet" href="pages.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="polish.css"><link rel="stylesheet" href="cards.css">
+</head>
+<body>
+  <header class="page-top"><a class="page-brand" href="index.html"><span class="page-brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="28" cy="28" r="15" fill="none" stroke="#38bdf8" stroke-width="6"/><path d="M39.5 39.5 50 50" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/><path d="m21 28.5 5 5 9.5-10" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Cheki<small>Kiongozi</small></span></a><nav class="page-nav" aria-label="Main navigation"><a href="index.html">Home</a><a href="results.html">Leaders</a><a href="money.html">Money</a><a href="works.html">What Works</a><a href="insights.html">Insights</a><a href="vote.html" class="nav-cta">Score a leader</a></nav></header>
+  <main class="wrap project-wrap">
+    <a class="text-link" href="results.html">← Back to public results</a>
+    <header class="results-head project-head"><div><div class="kicker" id="projectStatusLabel">PUBLIC PROJECT RECORD</div><h1 class="page-title" id="projectTitle">Loading project details…</h1><p class="page-intro" id="projectLocation"></p></div></header>
+    
+    <section class="project-facts" aria-label="Project details">
+      <article class="panelbox"><div class="kicker">WHAT THE SOURCE SAYS</div><h2 class="section-title">Project record</h2><p class="subtle" id="projectDescription">Loading the published record…</p><dl class="project-meta" id="projectMeta"></dl></article>
+      <article class="panelbox"><div class="kicker">PAPER VS. GROUND</div><h2 class="section-title">What is verified?</h2><div class="project-status-grid"><div><span>STATUS ON PAPER</span><b id="paperStatus">Not reported</b></div><div><span>GROUND CHECK</span><b id="groundStatus">Not independently verified</b></div></div><p class="subtle" id="verificationNote">Independent site checks are not active yet. Check the status against its source.</p></article>
+    </section>
+    <section class="panelbox project-source"><div class="kicker">PROVENANCE</div><h2 class="section-title">Check the original source</h2><p class="subtle" id="sourceCitation">Source details are loading…</p><a id="sourceLink" class="btn" href="#" target="_blank" rel="noopener noreferrer" hidden>Open source document ↗</a></section>
+    <section class="panelbox project-next"><div><div class="kicker">KEEP THE STORY CONNECTED</div><h2 class="section-title">See the leader’s full scorecard</h2><p class="subtle">Money, resident ratings, promises and replies belong in the same public picture.</p></div><a id="leaderCardLink" class="btn secondary" href="results.html">Open scorecard →</a></section>
+    <p class="auth-message" id="projectMessage" role="status" aria-live="polite"></p>
+    <footer class="footer"><span>Cheki Kiongozi · Source-linked public information</span><span><a href="response.html?type=correction">Request a correction to this public record</a></span></footer>
+  </main>
+  <script src="project.js"></script><script src="site-access.js"></script>
+</body>
+</html>

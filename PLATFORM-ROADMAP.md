@@ -22,6 +22,57 @@ This project uses the name **Cheki Kiongozi**. “Daraja” was the brief's work
 - **Data business:** research/open-data products can use public, sourced records and aggregate data. No billing or paid entitlement is implemented. Never sell voter identifiers, raw ballots, private comments or identifiable verification data; do not sell political placement or score influence.
 - **Kenya launch readiness:** pilot county and leader roster, Kenyan privacy/DPIA and ODPC review, lawful processing/retention terms, source licensing, media/defamation and election-period review, hosting/data-residency decision, independence policy and legal entity ownership.
 
+## Copy from proven civic tech
+
+These are ideas from civic tech in other countries that would work here, because Kenya already has the law and the data for them. The descriptions are from general knowledge, not a fresh check. Before copying any of them, confirm that the tool still runs, how it works today and its licence.
+
+**One rule covers all of them:** every flag, photo or report is a question backed by evidence, never an accusation. It follows the display rules below, and it is what has kept these sites trusted and out of court.
+
+### Start with these three
+
+**1. Residents verify projects** (copied from BudgIT's Tracka, Nigeria)
+- *How Tracka works:* it publishes where government projects are and what they cost. Local volunteers visit, photograph them and report whether they exist and are finished. The reports go back to the officials responsible.
+- *Here:* add a "Verify this project" button to national budget projects and NG-CDF and county budget items on the Money page. Residents nearby upload a dated, geotagged photo with a status (exists / finished / stalled / not found). Faces are blurred, and every upload goes through the admin review queue before it is published.
+- *Why it matters:* it turns "the budget says it was built" into "residents confirm it was built". This is the cheapest version of the professional-verification work listed above.
+- *Needs:* photo moderation and storage, location-metadata handling, abuse limits, and the "two independent checks for 'Not found'" rule.
+
+**2. Report a problem to the right office** (copied from FixMyStreet, mySociety, UK)
+- *How FixMyStreet works:* residents pin a problem on a map, such as a pothole or a broken streetlight. It goes straight to the authority responsible and stays public until it is marked fixed.
+- *Here:* Ask Kiongozi already works out which office is responsible, so add "Report it". The report goes to the county or constituency office, stays public, and records the office's reply and the date it was fixed.
+- *New measure:* "average days to fix" per office, shown on the leader scorecard. It is labelled as separate from the People's Grade.
+- *Needs:* a way to deliver reports to offices (verified contact channels), moderation, map pins at ward level, and a right of reply.
+
+**3. Public information requests** (copied from WhatDoTheyKnow, UK, built on the open-source Alaveteli platform)
+- *How WhatDoTheyKnow works:* citizens send freedom-of-information requests through the site. The request, the deadline and the reply, or the lack of one, are all published.
+- *Here:* the Access to Information Act, 2016 gives Kenyans this right. Requests for budget documents, project files and contracts become public records, and each office's response time becomes data.
+- *Why it matters:* it fills the gaps the Money pages keep hitting, such as "not yet traced" amounts and missing project files.
+- *Decide first:* run Alaveteli alongside this site, or build a small request log here. Requests also need legal review of the Act's deadlines and exemptions.
+
+### Later, with partners
+
+**4. Procurement red flags** (copied from ProZorro and DoZorro, Ukraine)
+- *Here:* use Kenya's Public Procurement Information Portal (PPIP) to show contracts per county and ministry.
+- *Flags:* raise automatic flags only from published rules, such as a single bidder, a contract split into many small awards, or a very short tender window. Each flag names the rule that triggered it and is worded as a question.
+
+**5. Automated spending alerts** (copied from Serenata de Amor / "Rosie", Brazil)
+- *Here:* run rules over Controller of Budget and Auditor-General figures. Examples: a ministry's travel spending jumps far above its average, or development spending is near zero by the third quarter.
+- *Publishing:* each flag is published with its rule, its figures and the source page. This builds on the existing Insights "spending signals".
+
+**6. Voting records and alerts** (copied from TheyWorkForYou, UK)
+- *What it does:* it shows how each MP voted on every bill. This was the heart of June 2024, when Kenyans tracked how MPs voted on the Finance Bill.
+- *Partner:* work with Mzalendo, which already digitises the Hansard, rather than rebuilding it.
+- *Alerts:* add "Alert me when my MP votes on a finance bill" by WhatsApp or SMS. This depends on the WhatsApp/SMS work under feature-phone access above.
+
+**7. Promise ratings** (copied from PolitiFact's promise meters, US, and Chequeado, Argentina)
+- *Here:* rate governors' and MPs' manifesto promises as Kept, Compromise, Stalled or Broken, with evidence and dates, using the same evidence rules as What Works.
+- *Fit:* this extends the existing promise records. Mzalendo already tracks the President's promises, so link to theirs.
+
+**8. Mapping: Ushahidi** (Kenya)
+- *What it is:* Ushahidi was built in Kenya in 2008 for crowdsourced crisis mapping and is used around the world.
+- *Here:* its open-source mapping could power project verification (1) and problem reports (2), and it would be a credible Kenyan partner.
+
+Possible partners for 4–6: Mzalendo and Code for Africa.
+
 ## Production architecture proposed by the brief
 
 The current Node/JSON app is a local prototype. The brief's production target is a Django + Django REST Framework monolith, PostgreSQL/PostGIS, Celery/Redis for ingestion and report generation, a small React PWA, S3-compatible evidence storage, managed secrets, HTTPS, backups and monitoring. Migrate only after the pilot data model and retention policy are settled. Preserve the endpoint concepts in the brief for OTP, leaders, grades, projects, funds, promises, replies, report cards, methods and corrections.

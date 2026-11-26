@@ -5,9 +5,18 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "demo": "node demo.mjs"
+    "demo": "node demo.mjs",
+    "create-admin": "node create-admin.mjs",
+    "sync-directory": "node sync-directory.mjs",
+    "test": "node --test test/"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.33.5"
   }
 }

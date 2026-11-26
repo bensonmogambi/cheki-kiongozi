@@ -1,6 +1,8 @@
 const authForm = document.querySelector('[data-auth-form]');
 const loginRouteNotice=document.getElementById('loginRouteNotice');
-if(loginRouteNotice){const next=new URLSearchParams(location.search).get('next');if(next==='/results'||next?.startsWith('/scorecard')){loginRouteNotice.hidden=false;loginRouteNotice.innerHTML='<strong>Results workspace sign-in.</strong> Use a results-viewer account. If you do not have one, ask the Cheki Kiongozi administrator to create it.';}else if(next==='/admin'){loginRouteNotice.hidden=false;loginRouteNotice.textContent='Admin workspace sign-in. Use your administrator account.';}}
+if(loginRouteNotice){const next=new URLSearchParams(location.search).get('next');if(next==='/admin'){loginRouteNotice.hidden=false;loginRouteNotice.textContent='Admin workspace sign-in. Use your administrator account. Public results do not require an account.';}}
+// The submit button starts disabled in the HTML so the form can't be sent before this script takes over.
+authForm?.querySelectorAll('button[type="submit"][disabled]').forEach(button => { button.disabled = false; });
 authForm?.addEventListener('submit', async event => {
   event.preventDefault();
   const formData = new FormData(authForm);
@@ -15,7 +17,14 @@ authForm?.addEventListener('submit', async event => {
     const endpoint = { login: '/api/login', register: '/api/register', setup: '/api/setup-admin' }[authForm.dataset.authForm];
     const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), credentials: 'same-origin' });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not complete this request.');
+    if (!response.ok) {
+      if (result.needOtp && !authForm.querySelector('[name="otp"]')) {
+        const label = document.createElement('label'); label.textContent = 'Code from your authenticator app';
+        const input = document.createElement('input'); Object.assign(input, { name: 'otp', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, required: true, placeholder: '6-digit code' });
+        label.append(input); authForm.insertBefore(label, authForm.querySelector('.auth-message')); setTimeout(() => input.focus(), 0);
+      }
+      throw new Error(result.error || 'Could not complete this request.');
+    }
     if (message) { message.className = 'auth-message success'; message.textContent = authForm.dataset.authForm === 'register' ? 'Account created. Taking you to resident grading…' : 'Signed in. Opening your workspace…'; }
     location.assign(result.redirect || '/login');
   } catch (error) {

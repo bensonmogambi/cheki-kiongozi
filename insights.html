@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head><script>try{if(localStorage.getItem("ck-low-data")=="1")document.documentElement.classList.add("low-data")}catch(e){}</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0a0b">
+  <title>Insights · Cheki Kiongozi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;family=Sora:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="pages.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="polish.css"><link rel="stylesheet" href="cards.css">
+</head>
+<body>
+  <header class="page-top">
+    <a class="page-brand" href="index.html"><span class="page-brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="28" cy="28" r="15" fill="none" stroke="#38bdf8" stroke-width="6"/><path d="M39.5 39.5 50 50" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/><path d="m21 28.5 5 5 9.5-10" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Cheki<small>Kiongozi</small></span></a>
+    <nav class="page-nav" aria-label="Main navigation"><a href="index.html">Home</a><a href="results.html">Leaders</a><a href="money.html">Money</a><a href="works.html">What Works</a><a href="insights.html" class="active">Insights</a><a href="vote.html" class="nav-cta">Score a leader</a></nav>
+  </header>
+
+  <main class="wrap insights-wrap">
+    <div class="results-head">
+      <div>
+        <div class="kicker">INSIGHTS · <span id="insFy">FY</span></div>
+        <h1 class="page-title">Where should the money go next?</h1>
+        <p class="page-intro">What residents rate lowest, where each leader should focus, and whether published spending is being felt.</p>
+      </div>
+      <a class="btn" id="csvLink" href="/api/insights.csv">Download CSV</a>
+    </div>
+    <div id="insDemo" class="sample-note" hidden><strong>Demo mode:</strong> every figure on this page is sample data.</div>
+
+    <div class="ins-filters">
+      <label>County<select id="fCounty"><option value="">All counties</option></select></label>
+      <label>Office<select id="fOffice"><option value="">All offices</option></select></label>
+    </div>
+
+    <section class="kpis" aria-label="Summary">
+      <div class="kpi"><span>Verified residents</span><b id="kResidents">–</b></div>
+      <div class="kpi"><span>Leaders analysed</span><b id="kLeaders">–</b></div>
+      <div class="kpi"><span>Average score</span><b id="kAvg">–</b></div>
+      <div class="kpi kpi-alert"><span>Lowest-rated service</span><b id="kWorst">–</b><small id="kWorstScore"></small></div>
+    </section>
+
+    <section class="panelbox" aria-labelledby="heatTitle">
+      <div class="panel-head"><h2 class="section-title" id="heatTitle">Scores by leader and service</h2>
+        <div class="heat-legend" aria-label="Colour scale: red is low, grey is around 5.5, blue is high"><span>1</span><i></i><span>10</span></div></div>
+      <div class="table-scroll"><table class="heat" id="heat"><thead></thead><tbody></tbody></table></div>
+      <p class="fine-print">Each cell is the average of residents who rated that service. “–” means too few ratings.</p>
+    </section>
+
+    <div class="ins-grid">
+      <section class="panelbox" aria-labelledby="focusTitle">
+        <h2 class="section-title" id="focusTitle">Focus next, by leader</h2>
+        <p class="subtle">Ranked by how low the score is × how many residents rated it.</p>
+        <div id="focusCards" class="focus-cards"></div>
+      </section>
+      <section class="panelbox" aria-labelledby="svcTitle">
+        <h2 class="section-title" id="svcTitle">Services, all leaders</h2>
+        <p class="subtle">Average resident score for each service.</p>
+        <ul class="svc-bars" id="svcBars"></ul>
+      </section>
+    </div>
+
+    <section class="panelbox" aria-labelledby="moneyTitle">
+      <h2 class="section-title" id="moneyTitle">Is the money being felt?</h2>
+      <p class="subtle">Published spending set against resident scores for the same service and place.</p>
+      <div class="sig-key">
+        <span class="sig sig-serious"><i>!</i>Money not felt</span><span class="subtle">high spend, low score</span>
+        <span class="sig sig-warning"><i>▲</i>Under-funded need</span><span class="subtle">low spend, low score</span>
+        <span class="sig sig-good"><i>✓</i>Money showing results</span><span class="subtle">high spend, good score</span>
+      </div>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Leader</th><th>Service</th><th class="num">Published spend</th><th class="num">Resident score</th><th class="num">Residents</th><th>Signal</th></tr></thead><tbody id="sigRows"></tbody></table></div>
+    </section>
+
+    <p class="fine-print" id="insMethod"></p>
+  </main>
+  <div class="viz-tip" id="vizTip" role="tooltip" hidden></div>
+
+  <script src="dashboard.js"></script>
+  <script src="site-access.js"></script>
+</body>
+</html>
