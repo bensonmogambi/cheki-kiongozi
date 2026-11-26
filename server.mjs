@@ -131,7 +131,7 @@ function liveSnapshot() {
   const ranked = [...leaders].sort((a, b) => b.score - a.score);
   const brief = l => l && ({ leader:l.leader.replace(/^DEMO ONLY — /, ''), office:l.office, area:l.area, score:l.score, letter:l.letter });
   return {
-    nationalBudget: (() => { const y = [...(state.nationalBudget || [])].sort((a, b) => b.fy.localeCompare(a.fy))[0]; if (!y) return null; const x = summariseYear(y); return { fy: x.fy, demo: x.demo, totals: x.totals, spentPct: x.spentPct, split: x.split.map(p => ({ label: p.label, share: p.share })), revenue: x.revenue, promises: x.promiseCounts, worstSector: [...x.sectors].filter(z => z.spentPct != null).sort((a, b) => a.spentPct - b.spentPct)[0] || null, topAudit: x.audit[0] || null, trend: budgetTrend(state.nationalBudget).map(t => ({ fy: t.fy, debt: t.split.debt, development: t.split.development })) }; })(),
+    nationalBudget: (() => { const y = [...(state.nationalBudget || [])].filter(x => state.settings?.showSamples !== false || !x.demo).sort((a, b) => b.fy.localeCompare(a.fy) || (b.real ? 1 : 0) - (a.real ? 1 : 0))[0]; if (!y) return null; const x = summariseYear(y); return { fy: x.fy, demo: x.demo, totals: x.totals, spentPct: x.spentPct, split: x.split.map(p => ({ label: p.label, share: p.share })), revenue: x.revenue, promises: x.promiseCounts, worstSector: [...x.sectors].filter(z => z.spentPct != null).sort((a, b) => a.spentPct - b.spentPct)[0] || null, topAudit: x.audit[0] || null, trend: budgetTrend(state.nationalBudget).map(t => ({ fy: t.fy, debt: t.split.debt, development: t.split.development })) }; })(),
     demo: process.env.MVP_DEMO_MODE === 'true', leaders, budgets, national: state.nationalProjects.map(p => summariseNational(p, state.budgetQuestions)),
     overview: { fy, residents: ins.totals.residents, leaders_graded: leaders.length, average_score: ins.totals.averageScore,
       lowestService: services[0] ? { label: LABELS[services[0][0]], score: services[0][1] } : null,
@@ -1118,8 +1118,10 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'GET' && pathname === '/api/national/budget') {
-      const years = state.nationalBudget.filter(vis).sort((a, b) => b.fy.localeCompare(a.fy)).map(summariseYear);
-      return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', years, trend: budgetTrend(state.nationalBudget.filter(vis)), splitLabels: BUDGET_SPLIT, promiseStatus: PROMISE_STATUS });
+      const shownYears = state.nationalBudget.filter(vis);
+      const years = [...shownYears].sort((a, b) => b.fy.localeCompare(a.fy) || (b.real ? 1 : 0) - (a.real ? 1 : 0)).map(summariseYear);
+      const trendYears = [...new Map([...shownYears].sort((a, b) => (a.real ? 1 : 0) - (b.real ? 1 : 0)).map(y => [y.fy, y])).values()];
+      return json(res, 200, { demoMode: process.env.MVP_DEMO_MODE === 'true', years, trend: budgetTrend(trendYears), splitLabels: BUDGET_SPLIT, promiseStatus: PROMISE_STATUS });
     }
     if (pathname === '/api/admin/national/budget') {
       const user = requireRole(req, res, ['admin']); if (!user) return;
@@ -1134,7 +1136,7 @@ const server = http.createServer(async (req, res) => {
         if (r.error) { problems.push(r.error); continue; }
         problems.push(...r.problems);
         r.year.updatedAt = new Date().toISOString(); r.year.updatedBy = user.id;
-        const k = state.nationalBudget.findIndex(y => y.fy === r.year.fy);
+        const k = state.nationalBudget.findIndex(y => y.fy === r.year.fy && !y.real);
         if (k >= 0) state.nationalBudget[k] = r.year; else state.nationalBudget.push(r.year);
         saved.push(r.year.fy);
       }

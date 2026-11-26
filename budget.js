@@ -18,10 +18,9 @@
 
   let data;
   try { const r = await fetch('/api/national/budget'); data = await r.json(); } catch { $('budKpis').replaceChildren(el('p', 'subtle', 'Could not load the national budget.')); return; }
-  $('budDemo').hidden = !data.years.some(y => y.demo);
   if (!data.years.length) { $('budKpis').replaceChildren(el('p', 'subtle', 'No national budget has been published here yet.')); return; }
-  for (const y of data.years) $('budFy').append(new Option(`FY ${y.fy}`, y.fy));
-  const want = new URLSearchParams(location.search).get('fy'); if (want && data.years.some(y => y.fy === want)) $('budFy').value = want;
+  for (const y of data.years) $('budFy').append(new Option(`FY ${y.fy}${y.real ? ' · official figures' : y.demo ? ' · sample' : ''}`, y.id));
+  const want = new URLSearchParams(location.search).get('fy'); const hit = want && (data.years.find(y => y.id === want) || data.years.find(y => y.fy === want)); if (hit) $('budFy').value = hit.id;
 
   function kpi(label, value, note) { const d = el('div', 'kpi'); d.append(el('span', '', label), el('b', '', value)); if (note) d.append(el('small', '', note)); return d; }
 
@@ -45,27 +44,33 @@
   }
 
   function render() {
-    const y = data.years.find(x => x.fy === $('budFy').value) || data.years[0];
+    const y = data.years.find(x => x.id === $('budFy').value) || data.years[0];
+    $('budDemo').hidden = !y.demo;
     const t = y.totals;
 
     // 1. Big picture.
     $('budKpis').replaceChildren(
       kpi('Approved', ksh(t.approved), `FY ${y.fy}`),
       kpi('Revised', ksh(t.revised), y.revisedChange != null ? `${y.revisedChange >= 0 ? '+' : '−'}${ksh(Math.abs(y.revisedChange))} in supplementary budgets` : 'No revision published'),
-      kpi('Released by Treasury', ksh(t.released), y.releasedPct != null ? `${y.releasedPct}% of the budget` : ''),
-      kpi('Spent', ksh(t.spent), y.spentPct != null ? `${y.spentPct}% of the budget` : '')
+      kpi('Released by Treasury', ksh(t.released), y.releasedPct != null ? `${y.releasedPct}% of ${y.reported?.releasedBase || 'the budget'}` : ''),
+      kpi('Spent', ksh(t.spent), y.spentPct != null ? `${y.spentPct}% of ${y.reported?.spentBase || 'the budget'}` : '')
     );
     $('budSplit').replaceChildren(y.split.length ? splitBar(y.split) : el('p', 'subtle', 'The split is not published for this year.'));
     const rev = $('budRevenue'); rev.replaceChildren();
     if (y.revenue?.target) {
       const box = el('div', 'bud-revenue');
-      box.append(el('h3', 'bud-h', 'Revenue collected vs target'));
+      box.append(el('h3', 'bud-h', y.real ? 'Tax revenue collected vs target' : 'Revenue collected vs target'));
       const bar = el('div', 'nat-bar'); const f = el('i'); f.style.width = `${Math.min(100, y.revenue.pct || 0)}%`; if ((y.revenue.pct || 0) < 90) f.classList.add('is-low'); bar.append(f);
       box.append(el('p', 'bud-rev-line', `${ksh(y.revenue.collected)} of ${ksh(y.revenue.target)} (${pct(y.revenue.pct)})${y.revenue.gap > 0 ? ` · ${ksh(y.revenue.gap)} short` : ''}`), bar);
       if (y.revenue.source) box.append(srcLinks([y.revenue.source]));
       rev.append(box);
     }
     $('budSources').replaceChildren(srcLinks(y.sources));
+    const notes = $('budNotes'); notes.replaceChildren();
+    if (y.real || y.notes?.length) {
+      if (y.real) notes.append(el('span', 'real-badge', `Official figures · checked ${y.checkedOn || ''}`));
+      if (y.notes?.length) { const ul = el('ul', 'bud-notes'); for (const n of y.notes) { const li = el('li', '', n.text + ' '); if (n.source) li.append(srcLinks([n.source])); ul.append(li); } notes.append(ul); }
+    }
 
     // 2. Promises.
     const counts = $('budPromiseCounts'); counts.replaceChildren();
@@ -83,7 +88,7 @@
       const step = (label, v, base) => { const li = el('li'); li.append(el('span', '', label), el('b', '', ksh(v))); if (base && v != null) { const b = el('div', 'nat-bar'); const f = el('i'); f.style.width = `${Math.min(100, (v / base) * 100)}%`; b.append(f); li.append(b); } return li; };
       steps.append(step('Promised', p.promised, p.promised), step('Released', p.released, p.promised), step('Spent', p.spent, p.promised));
       card.append(steps);
-      card.append(el('p', 'bud-delivery', p.delivery ? `Delivered: ${clean(p.delivery)}` : 'No delivery report published yet.'));
+      card.append(el('p', 'bud-delivery', p.delivery ? `${p.status === 'unclear' ? 'What the reports say' : 'Delivered'}: ${clean(p.delivery)}` : 'No delivery report published yet.'));
       card.append(srcLinks(p.sources));
       return card;
     }) : [el('p', 'subtle', 'No budget speech promises published for this year.')]));
@@ -91,12 +96,13 @@
     // 3. Sectors.
     $('budSectors').replaceChildren(...(y.sectors.length ? y.sectors.map(s => {
       const tr = el('tr');
-      const name = el('td'); name.append(el('b', '', s.label));
+      const name = el('td'); name.append(el('b', '', s.label)); if (s.note) name.append(el('small', 'bud-sector-note', s.note));
       const who = el('td'); who.append(el('span', '', clean(s.ministry)), el('small', 'bud-cs', s.cs ? ` · ${clean(s.cs)}` : ''));
       const spent = el('td', 'num'); spent.append(document.createTextNode(ksh(s.spent)), el('small', `bud-pct${s.spentPct != null && s.spentPct < 75 ? ' is-low' : ''}`, s.spentPct != null ? ` ${s.spentPct}%` : ''));
       const targets = el('td', 'num', s.targetsTotal ? `${s.targetsMet} of ${s.targetsTotal}` : '–');
       const link = el('td', 'num'); const a = el('a', 'link-btn', 'Projects →'); a.href = `money.html?sector=${encodeURIComponent(s.key)}#natTitle`; link.append(a);
-      tr.append(name, who, el('td', 'num', ksh(s.allocated)), spent, targets, link);
+      const alloc = el('td', 'num', s.allocated != null ? ksh(s.allocated) : 'Not legible'); if (s.allocated == null) alloc.classList.add('subtle');
+      tr.append(name, who, alloc, spent, targets, link);
       return tr;
     }) : [(() => { const tr = el('tr'); const td = el('td', 'subtle', 'No sector figures published for this year.'); td.colSpan = 6; tr.append(td); return tr; })()]));
 
@@ -104,7 +110,7 @@
     const mv = $('budMoved'); mv.replaceChildren();
     if (!y.supplementary.length) mv.append(el('p', 'subtle', 'No supplementary budget published for this year.'));
     else {
-      mv.append(el('p', 'bud-lead', `${ksh(y.movedTotal)} was moved between budget lines during the year.`));
+      mv.append(el('p', 'bud-lead', y.real ? 'The largest changes by ministry, as reported by the Controller of Budget:' : `${ksh(y.movedTotal)} was moved between budget lines during the year.`));
       const max = Math.max(...y.netMoves.map(m => Math.abs(m.amount)), 1);
       const net = el('div', 'bud-net'); net.setAttribute('role', 'list');
       for (const m of y.netMoves) {
@@ -115,7 +121,7 @@
       }
       mv.append(net);
       for (const sb of y.supplementary) {
-        const box = el('div', 'bud-supp'); box.append(el('h3', 'bud-h', `${clean(sb.name)}${sb.date ? ` · ${new Date(sb.date).toLocaleDateString()}` : ''}`));
+        const box = el('div', 'bud-supp'); box.append(el('h3', 'bud-h', `${clean(sb.name)}${sb.date ? ` · ${new Date(sb.date).toLocaleDateString()}` : ''}`)); if (sb.note) box.append(el('p', 'subtle', clean(sb.note)));
         const ul = el('ul', 'bud-moves');
         for (const c of sb.changes) { const li = el('li'); li.append(el('b', '', ksh(Math.abs(c.amount))), document.createTextNode(` from ${c.from || '—'} to ${c.to || '—'}`), el('small', '', c.reason ? ` · ${clean(c.reason)}` : '')); ul.append(li); }
         box.append(ul, srcLinks(sb.sources)); mv.append(box);
@@ -131,7 +137,7 @@
       const list = el('div', 'bud-findings'); for (const f of a.findings) { const c = el('span', 'bud-finding'); c.append(el('b', '', f.label), document.createTextNode(` ${ksh(f.amount)}`)); list.append(c); }
       card.append(list, el('p', 'subtle', `Public Accounts Committee: ${clean(a.pac) || 'no action recorded'}`), srcLinks(a.sources, 'Report'));
       return card;
-    }) : [el('p', 'subtle', 'No audit findings published for this year.')]));
+    }) : [(() => { const p = el('p', 'subtle', y.auditNote || 'No audit findings published for this year.'); if (y.auditLink) { p.append(document.createTextNode(' ')); p.append(srcLinks([y.auditLink], 'Reports')); } return p; })()]));
   }
 
   // 6. Year on year (all years, oldest first).

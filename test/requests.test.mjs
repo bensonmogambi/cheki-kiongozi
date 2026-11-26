@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../requests.mjs';
 import * as D from '../datasets.mjs';
-import { realBudgets, LEADERS, OFFICES, seedReal } from '../real-data.mjs';
+import { realBudgets, LEADERS, OFFICES, seedReal, nationalYear } from '../real-data.mjs';
+import { normaliseYear, summariseYear } from '../national-budget.mjs';
 import { summarise as summariseBudget } from '../budgets.mjs';
 import { loadAreas } from '../directory/areas.mjs';
 
@@ -116,6 +117,28 @@ test('real data: Nakuru only, real wards and constituencies, sources on everythi
   for (const l of LEADERS) { assert.match(l.source.url, /^https?:\/\/(www\.)?(parliament|nakuru)\.go\.ke\//); if (l.office === 'MP') assert.ok(areas[l.area]); }
   assert.equal(OFFICES[0].active, false, 'the real county contact starts switched off');
   const state = { budgets: [], offices: [], leaderDirectory: [] };
-  assert.equal(seedReal(state, { newToken: () => 't' }), 11 + 1 + 1 + LEADERS.length);
+  assert.equal(seedReal(state, { newToken: () => 't' }), 11 + 1 + 1 + 1 + LEADERS.length, 'budgets, office, national year, leaders');
+  assert.equal(state.nationalBudget[0].id, 'real-2024-25');
   assert.equal(seedReal(state, { newToken: () => 't' }), 0, 'seeding twice adds nothing');
+});
+
+test('real national budget FY 2024/25: valid, sourced, and the figures add up', () => {
+  const r = normaliseYear(nationalYear());
+  assert.ok(r.year, r.error); assert.deepEqual(r.problems, []);
+  const y = summariseYear(r.year), B = 1e9;
+  assert.equal(y.real, true);
+  // Released = ministries' development 335.08 + recurrent 1,442.66 + CFS 1,790.70 + counties 418.26 (report, PDF page 23).
+  assert.equal(Math.round(y.totals.released / 1e7), Math.round((335.08 + 1442.66 + 1790.70 + 418.26) * B / 1e7));
+  // The four parts of spending add up to the reported total exactly.
+  assert.equal(Math.round(y.split.reduce((n, p) => n + p.spent, 0) / 1e7), Math.round(4031.11 * B / 1e7));
+  assert.equal(Math.round(y.split.find(p => p.key === 'debt').spent / 1e7), Math.round((540.12 + 366.80 + 678.25) * B / 1e7), 'debt = external + domestic principal + domestic interest');
+  // Tax receipts = FY 2023/24 receipts + the reported increase.
+  assert.equal(y.revenue.collected, Math.round(2161080036283 + 96731627180.60));
+  assert.equal(y.sectors.length, 10);
+  assert.equal(y.sectors.filter(x => x.allocated != null).length, 1, 'only the allocation stated in the text (Education) is shown');
+  assert.equal(y.sectors.find(x => x.name === 'Education').spentPct, 98.7);
+  for (const x of y.sectors) { assert.ok(x.spentPct > 0 && x.sources[0].url.startsWith('https://libraryir.parliament.go.ke/'), x.name); if (x.allocated == null) assert.match(x.note, /not legible/); }
+  assert.equal(y.promises.length, 8);
+  for (const p of y.promises) assert.ok(p.sources.some(s => s.url.startsWith('https://www.treasury.go.ke/') && /page \d+/.test(s.locator)), p.text);
+  assert.equal(y.audit.length, 0, 'no audit figures until they are read and checked'); assert.ok(y.auditLink.url.startsWith('https://www.oagkenya.go.ke/'));
 });

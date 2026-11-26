@@ -27,6 +27,8 @@ export function normaliseYear(raw) {
   const t = raw.totals || {};
   const totals = { approved: pos(t.approved), revised: pos(t.revised), released: pos(t.released), spent: pos(t.spent) };
   if (totals.approved == null) return { error: `${fy}: totals.approved is required.` };
+  // Percentages exactly as a report states them (its rounded totals may not divide out to the same figure).
+  const reported = { released: pos(raw.reported?.released), releasedBase: str(raw.reported?.releasedBase, 80), spent: pos(raw.reported?.spent), spentBase: str(raw.reported?.spentBase, 80) };
   const src = sources(raw.sources);
   if (!src.length) return { error: `${fy}: add at least one https source (e.g. the Controller of Budget report).` };
   const split = Object.keys(SPLIT).map(key => ({ key, allocated: pos(raw.split?.[key]?.allocated ?? raw.split?.[key]), spent: pos(raw.split?.[key]?.spent) })).filter(x => x.allocated != null || x.spent != null);
@@ -37,12 +39,14 @@ export function normaliseYear(raw) {
     const s = sources(p.sources); if (!s.length) { problems.push(`${fy}: promise "${text.slice(0, 40)}" needs a source.`); return null; }
     return { id: str(p.id, 40) || randomBytes(5).toString('hex'), text, sector: SECTORS[p.sector] ? p.sector : 'other', promised: pos(p.promised), released: pos(p.released), spent: pos(p.spent), status: PROMISE_STATUS[p.status] ? p.status : 'unclear', delivery: str(p.delivery, 300), sources: s };
   }).filter(Boolean);
+  // A sector needs its allocation, or (for a scanned report where it is not legible) its spending and the
+  // share of the budget the report states, so the page never shows a guessed allocation.
   const sectors = (Array.isArray(raw.sectors) ? raw.sectors : []).slice(0, 30).map(x => ({
-    key: SECTORS[x.key] ? x.key : 'other', ministry: str(x.ministry, 160), cs: str(x.cs, 160), allocated: pos(x.allocated), spent: pos(x.spent),
-    targetsMet: pos(x.targetsMet), targetsTotal: pos(x.targetsTotal), note: str(x.note, 300), sources: sources(x.sources)
-  })).filter(x => x.allocated != null);
+    key: SECTORS[x.key] ? x.key : 'other', name: str(x.name, 120), ministry: str(x.ministry, 160), cs: str(x.cs, 160), allocated: pos(x.allocated), spent: pos(x.spent),
+    spentPctReported: pos(x.spentPctReported), targetsMet: pos(x.targetsMet), targetsTotal: pos(x.targetsTotal), note: str(x.note, 300), sources: sources(x.sources)
+  })).filter(x => x.allocated != null || (x.spent != null && x.spentPctReported != null));
   const supplementary = (Array.isArray(raw.supplementary) ? raw.supplementary : []).slice(0, 6).map(sb => ({
-    name: str(sb.name, 120) || 'Supplementary estimates', date: str(sb.date, 10),
+    name: str(sb.name, 120) || 'Supplementary estimates', date: str(sb.date, 10), note: str(sb.note, 300),
     changes: (Array.isArray(sb.changes) ? sb.changes : []).slice(0, 60).map(c => ({ from: str(c.from, 120), to: str(c.to, 120), amount: num(c.amount), reason: str(c.reason, 300) })).filter(c => c.amount != null && (c.from || c.to)),
     sources: sources(sb.sources)
   }));
@@ -52,7 +56,9 @@ export function normaliseYear(raw) {
     if (bad.length) problems.push(`${fy}: ${a.ministry || 'audit'} uses categories that are not the auditor's (${bad.join(', ')}).`);
     return { ministry: str(a.ministry, 160), categories: cats, opinion: str(a.opinion, 60), pac: str(a.pac, 300), sources: sources(a.sources) };
   }).filter(a => a.ministry && Object.keys(a.categories).length && a.sources.length);
-  return { year: { id: fy.replace('/', '-'), fy, totals, split, revenue, promises, sectors, supplementary, audit, sources: src, demo: Boolean(raw.demo) }, problems };
+  const notes = (Array.isArray(raw.notes) ? raw.notes : []).slice(0, 12).map(n => ({ text: str(n?.text, 400), source: sources([n?.source])[0] || null })).filter(n => n.text);
+  const auditNote = str(raw.auditNote, 400), auditLink = sources([raw.auditLink])[0] || null;
+  return { year: { id: fy.replace('/', '-'), fy, totals, reported, split, revenue, promises, sectors, supplementary, audit, notes, auditNote, auditLink, sources: src, demo: Boolean(raw.demo), real: Boolean(raw.real), checkedOn: str(raw.checkedOn, 10) }, problems };
 }
 
 /** Add the computed figures the page needs. */
@@ -63,12 +69,12 @@ export function summariseYear(y) {
   const net = {}; for (const c of moved) { if (c.from) net[c.from] = (net[c.from] || 0) - Math.abs(c.amount); if (c.to) net[c.to] = (net[c.to] || 0) + Math.abs(c.amount); }
   return {
     ...y,
-    releasedPct: pct(t.released, t.revised ?? t.approved), spentPct: pct(t.spent, t.revised ?? t.approved), revisedChange: t.revised != null ? t.revised - t.approved : null,
+    releasedPct: y.reported?.released ?? pct(t.released, t.revised ?? t.approved), spentPct: y.reported?.spent ?? pct(t.spent, t.revised ?? t.approved), revisedChange: t.revised != null ? t.revised - t.approved : null,
     split: y.split.map(s => ({ ...s, label: SPLIT[s.key], share: splitTotal ? pct(s.spent ?? s.allocated, splitTotal) : null })),
     revenue: y.revenue && { ...y.revenue, pct: pct(y.revenue.collected, y.revenue.target), gap: y.revenue.target != null && y.revenue.collected != null ? y.revenue.target - y.revenue.collected : null },
     promises: y.promises.map(p => ({ ...p, sectorLabel: SECTORS[p.sector], statusLabel: PROMISE_STATUS[p.status] })),
     promiseCounts: Object.fromEntries(Object.keys(PROMISE_STATUS).map(k => [k, y.promises.filter(p => p.status === k).length])),
-    sectors: y.sectors.map(s => ({ ...s, label: SECTORS[s.key], spentPct: pct(s.spent, s.allocated), targetsPct: pct(s.targetsMet, s.targetsTotal) })).sort((a, b) => b.allocated - a.allocated),
+    sectors: y.sectors.map(s => ({ ...s, label: s.name || SECTORS[s.key], spentPct: pct(s.spent, s.allocated) ?? s.spentPctReported ?? null, targetsPct: pct(s.targetsMet, s.targetsTotal) })).sort((a, b) => (b.allocated ?? b.spent ?? 0) - (a.allocated ?? a.spent ?? 0)),
     movedTotal: moved.reduce((n, c) => n + Math.abs(c.amount), 0),
     netMoves: Object.entries(net).map(([name, amount]) => ({ name, amount })).sort((a, b) => a.amount - b.amount),
     audit: y.audit.map(a => ({ ...a, total: Object.values(a.categories).reduce((n, v) => n + v, 0), findings: Object.entries(a.categories).map(([k, v]) => ({ key: k, label: AUDIT_CATEGORIES[k], amount: v })) })).sort((a, b) => b.total - a.total)

@@ -63,6 +63,7 @@ Downloads never include voter identities or tokens, reporter keys, exact locatio
 ## Real data and sample data
 
 - **Real records** are marked "Official source" and link to the exact official page or document they came from. For the Nakuru pilot these are:
+  - the national budget for FY 2024/25, from the Controller of Budget and the budget speech;
   - the county's FY 2024/25 development budget, with its official facts;
   - 11 NG-CDF allocations;
   - 14 current leaders;

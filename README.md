@@ -65,6 +65,16 @@ Adapted from mySociety's WhatDoTheyKnow. `/requests` (the "Requests" menu link, 
   - Ten items: the Njoro industrial park with its reported spending, and nine named allocations whose payments the county has not yet reported. These show "Not reported", not zero.
 - **NG-CDF FY 2024/25:** the approved allocation for all 11 Nakuru constituencies, from the NG-CDF Board's records as published by Mzalendo. Released and spent amounts are not published, so the site says "Not published yet".
 - **Leaders:** Governor Susan Kihika (county website), Senator, Woman Representative and the 11 MPs. The MPs, Senator and Woman Representative come from Parliament's member lists, read with the project's own parser; each links to the official profile.
+- **National budget FY 2024/25 (`/budget`, "official figures"):** sources are the Controller of Budget's National Government Budget Implementation Review Report FY 2024/25 (Parliament Library copy, a scan) and the Budget Statement of 13 June 2024.
+  - **Totals:** approved KSh 4.49 trillion, revised KSh 4.37 trillion, released KSh 3,986.70 billion (95% of net estimates, as reported), spent KSh 4,031.11 billion (94%, as reported).
+  - **Where the money went:** debt KSh 1,585.17 billion, salaries KSh 645.50 billion, development KSh 545.80 billion, and the remainder.
+  - **Tax:** KSh 2,257,811,663,464 collected against a target of about KSh 2.31 trillion.
+  - **Promises:** eight budget-speech promises with their pages, including the report's finding that Free Day Secondary Education spent 33% of its revised budget.
+  - **Sectors:** spending and the reported percentage for all ten. Only Education's allocation is shown, because the other nine are not legible in the scan and are not guessed.
+  - **Budget changes:** the largest changes by ministry.
+  - **Method:** figures come from the report's text, never its scanned tables, and are cross-checked: debt, salaries, development and the remainder add up to total spending; releases add up from the four parts the report lists.
+  - **Audit:** the section links to the Auditor-General, whose site was down when checked; no audit figures are shown until they can be read.
+  - **Updates:** the official year has a version number, so a corrected version replaces older copies automatically unless an admin has edited it.
 - **Office contact:** the county's only published address, info@nakuru.go.ke (from its contact page). It starts **switched off** under Office contacts, so nothing is emailed until you switch it on.
 - **Sample data:** `/admin` → Data → "Show sample (demo) data on the public site" hides every DEMO record from public pages, so only real records show. Resident scores are not affected.
 
