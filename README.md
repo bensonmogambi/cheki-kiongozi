@@ -38,6 +38,17 @@ The working MVP includes:
 </p>
 -->
 
+## 🌍 About the Project
+
+**What problem does this solve, and for whom?**
+Kenyans elect leaders every five years but have few ways to judge them in between. Budget figures are buried in PDFs, potholes and dry taps get reported to no one in particular, and requests for public documents often go unanswered. Cheki Kiongozi is for **residents** who want a say, **journalists and civil society** who need sourced data, and **public offices** that want to show their record.
+
+**How does it work, in plain words?**
+A resident verifies once, then grades the leaders for their own county, constituency or ward from 1 to 10. On the Money page they can see what their county was given, what it spent and which projects that money paid for, each figure linked to the official document and page. If a road is broken or a tap is dry, they report it and it goes to the right office by email. If they want a contract or budget document, the site sends a formal request under the Access to Information Act and counts down the legal deadline. Offices reply through a private link, and residents confirm whether the problem was actually fixed.
+
+**Why does it matter, and what makes it different?**
+It turns opinions and paperwork into one public record. What residents feel (the **People's Grade**) is kept separate from what the documents show (the **Evidence Grade**), so neither drowns out the other. Nothing is guessed: missing data says "Not reported", not zero. It is fair to leaders, too: offices can reply, money is never labelled "lost", and every leader is treated the same whatever their party.
+
 ## ✨ Highlights
 
 | | |
